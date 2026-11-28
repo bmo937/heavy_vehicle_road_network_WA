@@ -126,6 +126,21 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('near-pole candidates use a conservative longitude range', () {
+    final f = GraphFixture()
+      ..node('A', coord(89.999, 0.0099))
+      ..node('B', coord(89.9989, 0.0099));
+    f.road('polar', 'A', 'B', twoWay: false);
+    final index = RoadSpatialIndex(f.build());
+    final point = coord(89.999, 0.0001);
+    expect(index.candidateEdges(point, 0.03), [0]);
+    expect(
+      RoadPositionSnapper(index).snap(point, maxDistanceMetres: 0.03).position,
+      isNotNull,
+    );
+    expect(index.candidateEdges(point, double.maxFinite), [0]);
+  });
   test('selects the nearest edge', () {
     final f = GraphFixture()
       ..node('A', east(0))

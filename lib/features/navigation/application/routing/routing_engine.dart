@@ -144,7 +144,14 @@ class RoutingEngine {
     final useHeuristic =
         policy.minimumCostPerMetre > 0 && spatialIndex.heuristicSafe;
     PathSearchOutcome? outcome;
-    if (seeds.isNotEmpty && goals.isNotEmpty) {
+    if (anchors.startNodeId != null &&
+        anchors.startNodeId == anchors.destinationNodeId) {
+      outcome = const PathSearchOutcome(
+        path: PathSearchResult(seedIndex: 0, goalIndex: 0, cost: 0, edges: []),
+        nodesExpanded: 0,
+        edgesConsidered: 0,
+      );
+    } else if (seeds.isNotEmpty && goals.isNotEmpty) {
       final scale = policy.minimumCostPerMetre;
       outcome = _pathfinder.search(
         seeds: seeds,

@@ -159,20 +159,37 @@ class RoadSpatialIndex {
   List<int> candidateEdges(SourceCoordinate point, double radiusMetres) {
     if (_cells.isEmpty) return const [];
     final dLat = radiusMetres / metresPerDegree * _margin;
-    final latLimit = math.min(89.9, point.latitude.abs() + dLat);
-    final dLon =
-        radiusMetres /
-        (metresPerDegree * math.cos(latLimit * math.pi / 180)) *
-        _margin;
+    final latLimit = math.min(90.0, point.latitude.abs() + dLat);
+    final dLon = latLimit >= 90
+        ? 360.0
+        : math.min(
+            360.0,
+            radiusMetres /
+                (metresPerDegree * math.cos(latLimit * math.pi / 180)) *
+                _margin,
+          );
     final (boundsMinX, boundsMaxX, boundsMinY, boundsMaxY) = _cellBounds;
-    final minX = math.max(boundsMinX, _cell(point.longitude - dLon));
-    final maxX = math.min(boundsMaxX, _cell(point.longitude + dLon));
-    final minY = math.max(boundsMinY, _cell(point.latitude - dLat));
-    final maxY = math.min(boundsMaxY, _cell(point.latitude + dLat));
+    final minX = math.max(
+      boundsMinX,
+      _cell(math.max(-180, point.longitude - dLon)),
+    );
+    final maxX = math.min(
+      boundsMaxX,
+      _cell(math.min(180, point.longitude + dLon)),
+    );
+    final minY = math.max(
+      boundsMinY,
+      _cell(math.max(-90, point.latitude - dLat)),
+    );
+    final maxY = math.min(
+      boundsMaxY,
+      _cell(math.min(90, point.latitude + dLat)),
+    );
     final found = <int>{};
     if (minX > maxX || minY > maxY) return const [];
-    final rangeCells = (maxX - minX + 1) * (maxY - minY + 1);
-    if (rangeCells > _cells.length) {
+    final width = maxX - minX + 1;
+    final height = maxY - minY + 1;
+    if (width > _cells.length ~/ height) {
       for (final entry in _cells.entries) {
         final (x, y) = entry.key;
         if (x >= minX && x <= maxX && y >= minY && y <= maxY) {

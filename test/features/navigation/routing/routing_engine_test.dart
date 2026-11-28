@@ -198,11 +198,12 @@ void main() {
           graph,
           east(0),
           east(0),
-          policy: const _RejectEdges({'a-ab', 'b-ac', 'c-da'}),
+          policy: const _NeverCalled(),
         );
         expect(same.edges, isEmpty);
         expect(same.distanceMetres, 0);
         expect(same.cost, 0);
+        expect(same.diagnostics.edgesConsidered, 0);
         expect(
           failure(
             () => route(
