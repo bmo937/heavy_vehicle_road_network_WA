@@ -167,6 +167,78 @@ void main() {
   });
 
   group('directed graph', () {
+    test('exact nodes permit all directed branches and respect policy', () {
+      final f = GraphFixture()
+        ..node('A', east(0))
+        ..node('B', east(1))
+        ..node('C', east(0, 0.01))
+        ..node('D', east(-1));
+      f
+        ..road('a-ab', 'A', 'B', twoWay: false)
+        ..road('b-ac', 'A', 'C', twoWay: false)
+        ..road('c-da', 'D', 'A', twoWay: false);
+      for (final graph in [f.build(), f.build(reverseInsertion: true)]) {
+        final from = route(graph, east(0), east(0, 0.01));
+        expect(from.startPosition.edge.id, 'a-ab');
+        expect(from.edges.map((e) => e.id), ['b-ac']);
+        final to = route(graph, east(-1), east(0));
+        expect(to.destinationPosition.edge.id, 'a-ab');
+        expect(to.edges.map((e) => e.id), ['c-da']);
+        expect(
+          failure(
+            () => route(
+              graph,
+              east(0),
+              east(0, 0.01),
+              policy: const _RejectEdges({'b-ac'}),
+            ),
+          ).reason,
+          RouteFailureReason.noTraversablePath,
+        );
+        expect(
+          failure(
+            () => route(
+              graph,
+              east(-1),
+              east(0),
+              policy: const _RejectEdges({'c-da'}),
+            ),
+          ).reason,
+          RouteFailureReason.noTraversablePath,
+        );
+      }
+    });
+
+    test('short edges disable heuristic so cheaper long chain wins', () {
+      const count = 1000;
+      final f = GraphFixture();
+      for (var i = 0; i <= count; i++) {
+        f.node('n$i', east(i / 100));
+      }
+      final directLength = haversineMetres(east(0), east(10)) + 1;
+      f.road(
+        'a-direct',
+        'n0',
+        'n$count',
+        twoWay: false,
+        lengthMetres: directLength,
+      );
+      for (var i = 0; i < count; i++) {
+        final chord = haversineMetres(east(i / 100), east((i + 1) / 100));
+        f.road(
+          'chain$i',
+          'n$i',
+          'n${i + 1}',
+          twoWay: false,
+          lengthMetres: chord - 0.005,
+        );
+      }
+      final result = route(f.build(), east(0), east(10));
+      expect(result.diagnostics.heuristicEnabled, isFalse);
+      expect(result.edges, hasLength(count));
+      expect(result.cost, lessThan(directLength));
+    });
+
     test('one-way edges are not treated as undirected', () {
       final f = GraphFixture()
         ..node('A', east(0))
@@ -180,6 +252,45 @@ void main() {
   });
 
   group('route geometry', () {
+    test('WA clipped distances match geometry in both directions', () {
+      final f = GraphFixture()
+        ..node('A', east(0))
+        ..node('B', east(100))
+        ..node('C', east(200));
+      f
+        ..road('ab', 'A', 'B')
+        ..road('bc', 'B', 'C');
+      final graph = f.build();
+      for (final endpoints in [
+        (east(50), east(150)),
+        (east(150), east(50)),
+        (east(25), east(75)),
+        (east(75), east(25)),
+      ]) {
+        final result = route(graph, endpoints.$1, endpoints.$2);
+        expect(
+          result.distanceMetres,
+          closeTo(polylineMetres(result.geometry), 1e-6),
+        );
+        expect(result.cost, closeTo(result.distanceMetres, 1e-6));
+        for (final leg in result.legs) {
+          expect(
+            leg.distanceMetres,
+            closeTo(
+              haversineMetres(
+                leg == result.legs.first
+                    ? result.startPosition.coordinate
+                    : east(100),
+                leg == result.legs.last
+                    ? result.destinationPosition.coordinate
+                    : east(100),
+              ),
+              1e-6,
+            ),
+          );
+        }
+      }
+    });
     test('follows traversal order, keeps detail, has no duplicate joins', () {
       final f = GraphFixture()
         ..node('A', east(0))

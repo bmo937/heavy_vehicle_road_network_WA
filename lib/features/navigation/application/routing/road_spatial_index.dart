@@ -29,8 +29,8 @@ class RoadSpatialIndex {
     final indexById = <String, int>{};
     String? issue;
     var heuristicSafe = true;
-    final cells = <int, List<int>>{};
-    var minX = 1 << 30, maxX = -(1 << 30), minY = 1 << 30, maxY = -(1 << 30);
+    final cells = <(int, int), List<int>>{};
+    int? minX, maxX, minY, maxY;
 
     for (final edge in graph.edges) {
       final from = graph.nodeById(edge.fromNodeId);
@@ -49,7 +49,7 @@ class RoadSpatialIndex {
         SourceCoordinate(latitude: from.latitude, longitude: from.longitude),
         SourceCoordinate(latitude: to.latitude, longitude: to.longitude),
       );
-      if (edge.lengthMetres < chord - _lengthToleranceMetres) {
+      if (edge.lengthMetres < chord) {
         heuristicSafe = false;
       }
 
@@ -58,7 +58,7 @@ class RoadSpatialIndex {
       geometries.add(geometry);
       indexById[edge.id] = edgeIndex;
 
-      final edgeCells = <int>{};
+      final edgeCells = <(int, int)>{};
       for (var i = 0; i < geometry.segmentCount; i++) {
         _rasterise(
           geometry.coordinates[i],
@@ -69,11 +69,11 @@ class RoadSpatialIndex {
       }
       for (final key in edgeCells) {
         cells.putIfAbsent(key, () => []).add(edgeIndex);
-        final x = _cellX(key), y = _cellY(key);
-        minX = math.min(minX, x);
-        maxX = math.max(maxX, x);
-        minY = math.min(minY, y);
-        maxY = math.max(maxY, y);
+        final (x, y) = key;
+        minX = minX == null ? x : math.min(minX, x);
+        maxX = maxX == null ? x : math.max(maxX, x);
+        minY = minY == null ? y : math.min(minY, y);
+        maxY = maxY == null ? y : math.max(maxY, y);
       }
     }
 
@@ -87,7 +87,7 @@ class RoadSpatialIndex {
         for (final entry in cells.entries)
           entry.key: List<int>.unmodifiable(entry.value),
       }),
-      (minX, maxX, minY, maxY),
+      (minX ?? 0, maxX ?? 0, minY ?? 0, maxY ?? 0),
       issue,
       heuristicSafe,
     );
@@ -108,16 +108,12 @@ class RoadSpatialIndex {
   /// About 1 km, so a typical snap radius touches a handful of cells.
   static const double defaultCellSizeDegrees = 0.01;
 
-  static const double _lengthToleranceMetres = 0.01;
-  static const int _offset = 1 << 20;
-  static const int _stride = 1 << 21;
-
   final RoadGraph graph;
   final double cellSizeDegrees;
   final List<RoadEdge> _edges;
   final List<EdgeGeometry> _geometries;
   final Map<String, int> _indexById;
-  final Map<int, List<int>> _cells;
+  final Map<(int, int), List<int>> _cells;
   final (int, int, int, int) _cellBounds;
 
   /// First invariant violation found while indexing, or null.
@@ -162,7 +158,7 @@ class RoadSpatialIndex {
     final rangeCells = (maxX - minX + 1) * (maxY - minY + 1);
     if (rangeCells > _cells.length) {
       for (final entry in _cells.entries) {
-        final x = _cellX(entry.key), y = _cellY(entry.key);
+        final (x, y) = entry.key;
         if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
           found.addAll(entry.value);
         }
@@ -170,7 +166,7 @@ class RoadSpatialIndex {
     } else {
       for (var x = minX; x <= maxX; x++) {
         for (var y = minY; y <= maxY; y++) {
-          final list = _cells[_key(x, y)];
+          final list = _cells[(x, y)];
           if (list != null) found.addAll(list);
         }
       }
@@ -181,10 +177,6 @@ class RoadSpatialIndex {
   static const double _margin = 1.01;
 
   int _cell(double degrees) => (degrees / cellSizeDegrees).floor();
-
-  static int _key(int x, int y) => (x + _offset) * _stride + (y + _offset);
-  static int _cellX(int key) => key ~/ _stride - _offset;
-  static int _cellY(int key) => key % _stride - _offset;
 
   static bool _isFinite(EdgeGeometry geometry) => geometry.coordinates.every(
     (c) =>
@@ -199,7 +191,7 @@ class RoadSpatialIndex {
     SourceCoordinate a,
     SourceCoordinate b,
     double size,
-    Set<int> keys,
+    Set<(int, int)> keys,
   ) {
     final minX = (math.min(a.longitude, b.longitude) / size).floor();
     final maxX = (math.max(a.longitude, b.longitude) / size).floor();
@@ -208,7 +200,7 @@ class RoadSpatialIndex {
     if (minX == maxX || minY == maxY) {
       for (var x = minX; x <= maxX; x++) {
         for (var y = minY; y <= maxY; y++) {
-          keys.add(_key(x, y));
+          keys.add((x, y));
         }
       }
       return;
@@ -216,7 +208,7 @@ class RoadSpatialIndex {
     for (var x = minX; x <= maxX; x++) {
       for (var y = minY; y <= maxY; y++) {
         if (_segmentTouchesCell(a, b, x * size, y * size, size)) {
-          keys.add(_key(x, y));
+          keys.add((x, y));
         }
       }
     }

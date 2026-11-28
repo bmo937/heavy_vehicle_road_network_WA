@@ -1,7 +1,9 @@
 import '../../domain/road_edge.dart';
 import '../../domain/routing/routing_policy.dart';
 import '../../domain/routing/snapped_road_position.dart';
+import '../../domain/source_coordinate.dart';
 import 'edge_geometry.dart';
+import 'geo_math.dart';
 import 'road_spatial_index.dart';
 
 /// A stretch of one edge between two offsets measured along that edge in its
@@ -13,9 +15,17 @@ class AnchorLeg {
     required this.startOffset,
     required this.endOffset,
     required EdgeGeometry geometry,
+    required this.startCoordinate,
+    required this.endCoordinate,
   }) : geometry = geometry,
        coversWholeEdge = startOffset <= 0 && endOffset >= geometry.lengthMetres,
-       measuredMetres = endOffset - startOffset;
+       measuredMetres = _measure(
+         geometry,
+         startOffset,
+         startCoordinate,
+         endOffset,
+         endCoordinate,
+       );
 
   final RoadEdge edge;
 
@@ -24,6 +34,23 @@ class AnchorLeg {
   final double startOffset;
   final double endOffset;
   final EdgeGeometry geometry;
+  final SourceCoordinate startCoordinate;
+  final SourceCoordinate endCoordinate;
+
+  static double _measure(
+    EdgeGeometry geometry,
+    double startOffset,
+    SourceCoordinate start,
+    double endOffset,
+    SourceCoordinate end,
+  ) {
+    final points = geometry.slice(startOffset, start, endOffset, end);
+    var distance = 0.0;
+    for (var i = 1; i < points.length; i++) {
+      distance += haversineMetres(points[i - 1], points[i]);
+    }
+    return distance;
+  }
 
   /// The anchor consumes the whole edge, so it is costed as a full edge.
   final bool coversWholeEdge;
@@ -57,7 +84,13 @@ class AnchorLeg {
 ///
 /// Nothing is added to the graph, so it stays immutable and shareable.
 class RouteAnchors {
-  RouteAnchors._(this.departures, this.arrivals, this.direct);
+  RouteAnchors._(
+    this.departures,
+    this.arrivals,
+    this.direct,
+    this.startNodeId,
+    this.destinationNodeId,
+  );
 
   factory RouteAnchors.build(
     RoadSpatialIndex index,
@@ -66,9 +99,14 @@ class RouteAnchors {
   ) {
     final startSides = _sides(index, start);
     final destinationSides = _sides(index, destination);
+    final startNodeId = _endpointNode(start, startSides.first.geometry);
+    final destinationNodeId = _endpointNode(
+      destination,
+      destinationSides.first.geometry,
+    );
 
     final departures = <AnchorLeg>[];
-    for (final side in startSides) {
+    for (final side in startNodeId == null ? startSides : <_Side>[]) {
       departures.add(
         AnchorLeg(
           edge: side.edge,
@@ -76,11 +114,14 @@ class RouteAnchors {
           startOffset: side.offset,
           endOffset: side.geometry.lengthMetres,
           geometry: side.geometry,
+          startCoordinate: start.coordinate,
+          endCoordinate: side.geometry.coordinates.last,
         ),
       );
     }
     final arrivals = <AnchorLeg>[];
-    for (final side in destinationSides) {
+    for (final side
+        in destinationNodeId == null ? destinationSides : <_Side>[]) {
       arrivals.add(
         AnchorLeg(
           edge: side.edge,
@@ -88,6 +129,8 @@ class RouteAnchors {
           startOffset: 0,
           endOffset: side.offset,
           geometry: side.geometry,
+          startCoordinate: side.geometry.coordinates.first,
+          endCoordinate: destination.coordinate,
         ),
       );
     }
@@ -102,12 +145,20 @@ class RouteAnchors {
               startOffset: from.offset,
               endOffset: to.offset,
               geometry: from.geometry,
+              startCoordinate: start.coordinate,
+              endCoordinate: destination.coordinate,
             ),
           );
         }
       }
     }
-    return RouteAnchors._(departures, arrivals, direct);
+    return RouteAnchors._(
+      departures,
+      arrivals,
+      direct,
+      startNodeId,
+      destinationNodeId,
+    );
   }
 
   /// Legs leaving the start; each finishes at its edge's to-node.
@@ -118,6 +169,22 @@ class RouteAnchors {
 
   /// Single-edge routes from start to destination.
   final List<AnchorLeg> direct;
+
+  final String? startNodeId;
+  final String? destinationNodeId;
+
+  static String? _endpointNode(
+    SnappedRoadPosition position,
+    EdgeGeometry geometry,
+  ) {
+    if (position.coordinate == geometry.coordinates.first) {
+      return position.edge.fromNodeId;
+    }
+    if (position.coordinate == geometry.coordinates.last) {
+      return position.edge.toNodeId;
+    }
+    return null;
+  }
 
   /// The snapped edge, then its reverse twin when the graph has one, each with
   /// the position's offset expressed in that edge's own direction.
@@ -132,14 +199,17 @@ class RouteAnchors {
     final twin = _reverseTwin(index, position.edge, geometry);
     if (twin != null) {
       final twinGeometry = index.geometryOf(twin)!;
+      final segment = twinGeometry.segmentCount - 1 - position.segmentIndex;
       sides.add(
         _Side(
           twin,
           twinGeometry,
-          (twinGeometry.lengthMetres - position.distanceAlongEdgeMetres).clamp(
-            0.0,
-            twinGeometry.lengthMetres,
-          ),
+          (twinGeometry.cumulativeMetres[segment] +
+                  haversineMetres(
+                    twinGeometry.coordinates[segment],
+                    position.coordinate,
+                  ))
+              .clamp(0.0, twinGeometry.lengthMetres),
         ),
       );
     }

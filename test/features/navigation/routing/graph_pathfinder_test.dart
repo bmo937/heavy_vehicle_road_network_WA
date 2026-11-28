@@ -146,6 +146,21 @@ void main() {
     }
   });
 
+  test('near-zero tie cannot create a predecessor cycle', () {
+    final g = RoadGraph(
+      nodes: [node('s'), node('a'), node('b'), node('goal')],
+      edges: [
+        edge('s-a', 's', 'a', 0),
+        edge('z-a-b', 'a', 'b', 0),
+        edge('a-b-a', 'b', 'a', 5e-10),
+        edge('b-goal', 'b', 'goal', 1),
+      ],
+    );
+    final result = run(g, 's', 'goal');
+    expect(ids(result), ['s-a', 'z-a-b', 'b-goal']);
+    expect(result.path!.cost, 1);
+  });
+
   test('A* with an admissible heuristic expands fewer nodes than Dijkstra', () {
     // Long chain of nodes eastwards with a branch going the wrong way.
     final nodes = [

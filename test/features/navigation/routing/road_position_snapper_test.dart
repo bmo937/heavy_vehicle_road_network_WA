@@ -16,6 +16,23 @@ SnapAttempt snap(
 }
 
 void main() {
+  test('small cells retain signed WA and WGS84 cell coordinates', () {
+    for (final latitude in [-31.9, 89.9, -89.9]) {
+      for (final longitude in [115.8, -179.9, 179.9]) {
+        final f = GraphFixture()
+          ..node('A', coord(latitude, longitude))
+          ..node('B', coord(latitude, longitude + 0.00002));
+        f.road('road', 'A', 'B', twoWay: false);
+        final index = RoadSpatialIndex(f.build(), cellSizeDegrees: 0.00001);
+        final point = coord(latitude, longitude + 0.00001);
+        expect(index.candidateEdges(point, 1), [0]);
+        expect(
+          RoadPositionSnapper(index).snap(point, maxDistanceMetres: 1).position,
+          isNotNull,
+        );
+      }
+    }
+  });
   test('selects the nearest edge', () {
     final f = GraphFixture()
       ..node('A', east(0))

@@ -106,16 +106,24 @@ class RoutingEngine {
       for (final leg in anchors.direct) _legCost(leg, request),
     ];
 
-    final seedLegs = <AnchorLeg>[];
+    final seedLegs = <AnchorLeg?>[];
     final seeds = <PathSeed>[];
+    if (anchors.startNodeId != null) {
+      seedLegs.add(null);
+      seeds.add(PathSeed(anchors.startNodeId!, 0));
+    }
     for (var i = 0; i < anchors.departures.length; i++) {
       final cost = departureCosts[i];
       if (cost == null) continue;
       seedLegs.add(anchors.departures[i]);
       seeds.add(PathSeed(anchors.departures[i].edge.toNodeId, cost));
     }
-    final goalLegs = <AnchorLeg>[];
+    final goalLegs = <AnchorLeg?>[];
     final goals = <PathGoal>[];
+    if (anchors.destinationNodeId != null) {
+      goalLegs.add(null);
+      goals.add(PathGoal(anchors.destinationNodeId!, 0));
+    }
     for (var i = 0; i < anchors.arrivals.length; i++) {
       final cost = arrivalCosts[i];
       if (cost == null) continue;
@@ -166,15 +174,16 @@ class RoutingEngine {
     if (path != null) {
       final departure = seedLegs[path.seedIndex];
       final arrival = goalLegs[path.goalIndex];
-      _addAnchorLeg(
-        legs,
-        pieces,
-        departure,
-        start,
-        destination,
-        request,
-        seeds[path.seedIndex].cost,
-      );
+      if (departure != null)
+        _addAnchorLeg(
+          legs,
+          pieces,
+          departure,
+          start,
+          destination,
+          request,
+          seeds[path.seedIndex].cost,
+        );
       for (final edge in path.edges) {
         final geometry = spatialIndex.geometryOf(edge)!;
         legs.add(
@@ -189,15 +198,16 @@ class RoutingEngine {
         );
         pieces.add(geometry.coordinates);
       }
-      _addAnchorLeg(
-        legs,
-        pieces,
-        arrival,
-        start,
-        destination,
-        request,
-        goals[path.goalIndex].cost,
-      );
+      if (arrival != null)
+        _addAnchorLeg(
+          legs,
+          pieces,
+          arrival,
+          start,
+          destination,
+          request,
+          goals[path.goalIndex].cost,
+        );
       totalCost = path.cost;
     } else if (directLeg != null) {
       _addAnchorLeg(
@@ -215,8 +225,14 @@ class RoutingEngine {
       final structurallyReachable =
           anchors.direct.isNotEmpty ||
           _pathfinder.isReachable(
-            anchors.departures.map((leg) => leg.edge.toNodeId),
-            {for (final leg in anchors.arrivals) leg.edge.fromNodeId},
+            [
+              if (anchors.startNodeId != null) anchors.startNodeId!,
+              ...anchors.departures.map((leg) => leg.edge.toNodeId),
+            ],
+            {
+              if (anchors.destinationNodeId != null) anchors.destinationNodeId!,
+              for (final leg in anchors.arrivals) leg.edge.fromNodeId,
+            },
           );
       final failureDiagnostics = diagnostics(
         nodes: nodesExpanded,

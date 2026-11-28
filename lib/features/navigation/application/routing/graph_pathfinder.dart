@@ -152,12 +152,11 @@ class GraphPathfinder {
               nextCost,
             ),
           );
-        } else if (cost > 0 &&
+        } else if (entry.cost < known &&
             nextCost <= known + costTolerance &&
             predecessor[edge.toNodeId]!.edge != null &&
             edge.id.compareTo(predecessor[edge.toNodeId]!.edge!.id) < 0) {
-          // Equal-cost alternative: prefer the smaller edge id. Requiring a
-          // positive edge cost keeps predecessor links acyclic.
+          // Strictly decreasing stored costs keep predecessor links acyclic.
           predecessor[edge.toNodeId] = _Predecessor.edge(edge, entry.nodeId);
         }
       }
