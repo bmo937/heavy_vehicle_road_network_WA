@@ -1,0 +1,131 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:roads_map/features/navigation/application/routing/road_position_snapper.dart';
+import 'package:roads_map/features/navigation/application/routing/road_spatial_index.dart';
+import 'package:roads_map/features/navigation/domain/road_graph.dart';
+
+import 'routing_test_support.dart';
+
+SnapAttempt snap(
+  RoadGraph graph,
+  double lonSteps,
+  double latOffset, {
+  double max = 500,
+}) {
+  return RoadPositionSnapper(RoadSpatialIndex(graph))
+      .snap(east(lonSteps, latOffset), maxDistanceMetres: max);
+}
+
+void main() {
+  test('selects the nearest edge', () {
+    final f = GraphFixture()
+      ..node('A', east(0))
+      ..node('B', east(1))
+      ..node('C', east(0, 0.01))
+      ..node('D', east(1, 0.01));
+    f
+      ..road('south', 'A', 'B', twoWay: false)
+      ..road('north', 'C', 'D', twoWay: false);
+    // 0.002 degrees (~220 m) north of the southern road.
+    expect(snap(f.build(), 0.5, 0.002).position!.edge.id, 'south');
+    expect(snap(f.build(), 0.5, 0.008).position!.edge.id, 'north');
+  });
+
+  test('snaps to the midpoint of a long edge, not the distant endpoint', () {
+    final f = GraphFixture()
+      ..node('A', east(0))
+      ..node('B', east(100));
+    f.road('long', 'A', 'B', twoWay: false);
+    final position = snap(f.build(), 50, 0.001).position!;
+    expect(position.edge.id, 'long');
+    expect(position.snapDistanceMetres, closeTo(111.2, 0.5));
+    expect(position.fractionAlongEdge, closeTo(0.5, 1e-4));
+    expect(
+      position.distanceAlongEdgeMetres,
+      closeTo(position.edgeLengthMetres / 2, 1),
+    );
+  });
+
+  test('rejects candidates beyond the maximum snap distance', () {
+    final graph = lineGraph();
+    // ~555 m north: inside the candidate cells, outside a 200 m limit.
+    final attempt = snap(graph, 0.5, 0.005, max: 200);
+    expect(attempt.position, isNull);
+    expect(attempt.nearestDistanceMetres, closeTo(555.9, 1));
+    // Nothing indexed anywhere near.
+    final far = snap(graph, 5000, 0, max: 200);
+    expect(far.position, isNull);
+    expect(far.candidateCount, 0);
+    expect(far.nearestDistanceMetres, isNull);
+  });
+
+  test(
+    'breaks equal-distance ties by edge id regardless of insertion order',
+    () {
+      GraphFixture build() => GraphFixture()
+        ..node('A', east(0, 0.001))
+        ..node('B', east(1, 0.001))
+        ..node('C', east(0, -0.001))
+        ..node('D', east(1, -0.001));
+      final one = build();
+      one
+        ..road('zeta', 'A', 'B', twoWay: false)
+        ..road('alpha', 'C', 'D', twoWay: false);
+      final two = build();
+      two
+        ..road('alpha', 'C', 'D', twoWay: false)
+        ..road('zeta', 'A', 'B', twoWay: false);
+      for (final graph in [
+        one.build(),
+        two.build(),
+        one.build(reverseInsertion: true),
+      ]) {
+        expect(snap(graph, 0.5, 0).position!.edge.id, 'alpha');
+      }
+    },
+  );
+
+  test('reports the edge, segment and source provenance of the snap', () {
+    final f = GraphFixture()
+      ..node('A', east(0))
+      ..node('B', east(2));
+    f.road('bent', 'A', 'B', via: [east(1, 0.01)], twoWay: false);
+    final position = snap(f.build(), 1.5, 0.006).position!;
+    expect(position.segmentIndex, 1);
+    expect(position.edge.mainRoadsSource!.provenance.globalId, 'bent');
+    expect(position.requested, east(1.5, 0.006));
+  });
+
+  test('candidate lookup is local: a small fraction of a large graph', () {
+    final f = GraphFixture();
+    const size = 30;
+    for (var x = 0; x < size; x++) {
+      for (var y = 0; y < size; y++) {
+        f.node('n$x-$y', east(x * 0.5, y * 0.005));
+      }
+    }
+    for (var x = 0; x < size; x++) {
+      for (var y = 0; y < size; y++) {
+        if (x + 1 < size) f.road('h$x-$y', 'n$x-$y', 'n${x + 1}-$y');
+        if (y + 1 < size) f.road('v$x-$y', 'n$x-$y', 'n$x-${y + 1}');
+      }
+    }
+    final index = RoadSpatialIndex(f.build());
+    final candidates = index.candidateEdges(east(10.25, 0.0775), 100);
+    expect(candidates, isNotEmpty);
+    expect(candidates.length, lessThan(index.edgeCount ~/ 20));
+    expect(candidates, [...candidates]..sort());
+    expect(candidates.toSet().length, candidates.length);
+  });
+
+  test('every edge near a point is a candidate (no false negatives)', () {
+    final f = GraphFixture()
+      ..node('A', east(0))
+      ..node('B', east(30, 0.2));
+    f.road('diagonal', 'A', 'B', twoWay: false);
+    final index = RoadSpatialIndex(f.build());
+    // On the long diagonal, far from either endpoint or its bounding-box corner.
+    expect(index.candidateEdges(east(15, 0.1), 50), isNotEmpty);
+    // Inside the bounding box but far from the diagonal: not a candidate.
+    expect(index.candidateEdges(east(28, 0.01), 50), isEmpty);
+  });
+}

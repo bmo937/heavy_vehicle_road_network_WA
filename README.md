@@ -50,8 +50,26 @@ contract; coordinates from different contracts must not be joined by equality.
 and returns a `MainRoadsRoadGraphResult` holding the graph and the
 `MainRoadsNetworkSourceContract` of the data it was built from. Graphs are only
 compiled after a fully successful load; retrieval, CRS and parse failures
-propagate and never produce a partial or empty graph. Routing, UI integration
-and vehicle/network semantics remain out of scope.
+propagate and never produce a partial or empty graph. UI integration and
+vehicle/network semantics remain out of scope.
+
+### Routing core
+
+`RoutingEngine` (`lib/features/navigation/application/routing/`) routes between
+two coordinates over one immutable `RoadGraph`. It builds a grid spatial index
+of edge geometry once, snaps each coordinate onto the nearest point of an edge
+polyline (query-scoped; it never joins roads or changes topology), attaches the
+snapped points as temporary partial-edge anchors, and runs A* over directed
+edges. `RouteResult` carries ordered legs/edges, detailed geometry, distance in
+metres, the source graph/provenance and diagnostics; failures throw
+`RouteFailureException` with a typed `RouteFailureReason`.
+
+Eligibility and cost come from a `RoutingPolicy` on the `RouteRequest`
+(`canTraverse` / `cost`); the default is every edge traversable at its physical
+distance. The search never reads Main Roads attributes, so `MAX_NETWORK` and
+`NETWORK_CATEGORY` remain source provenance only, and no vehicle, RAV or Tandem
+Drive Network semantics are implemented. `MainRoadsRoadGraphResult
+.createRoutingEngine()` keeps the `MainRoadsNetworkSourceContract` on results.
 
 ### Known limitation: mixed-revision retrieval
 
