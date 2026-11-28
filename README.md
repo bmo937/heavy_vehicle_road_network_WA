@@ -64,6 +64,11 @@ edges. `RouteResult` carries ordered legs/edges, detailed geometry, distance in
 metres, the source graph/provenance and diagnostics; failures throw
 `RouteFailureException` with a typed `RouteFailureReason`.
 
+An exact endpoint snap attaches to that graph node, without requiring a reverse
+edge. Partial legs are measured along their clipped geometry. A* falls back to
+Dijkstra if stored edge lengths are shorter than their node-to-node chords or
+the policy does not provide a positive lower bound on cost per metre.
+
 Eligibility and cost come from a `RoutingPolicy` on the `RouteRequest`
 (`canTraverse` / `cost`); the default is every edge traversable at its physical
 distance. The search never reads Main Roads attributes, so `MAX_NETWORK` and

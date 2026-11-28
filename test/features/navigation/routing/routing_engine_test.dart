@@ -430,6 +430,34 @@ void main() {
       }
     });
 
+    test(
+      'clipped multi-segment geometry retains and measures interior vertices',
+      () {
+        final f = GraphFixture()
+          ..node('A', east(0))
+          ..node('B', east(300));
+        f.road('ab', 'A', 'B', via: [east(100), east(200)]);
+        final graph = f.build();
+        for (final endpoints in [
+          (east(50), east(250)),
+          (east(250), east(50)),
+        ]) {
+          final result = route(graph, endpoints.$1, endpoints.$2);
+          expect(
+            result.geometry,
+            endpoints.$1.longitude < endpoints.$2.longitude
+                ? [endpoints.$1, east(100), east(200), endpoints.$2]
+                : [endpoints.$1, east(200), east(100), endpoints.$2],
+          );
+          expect(
+            result.distanceMetres,
+            closeTo(polylineMetres(result.geometry), 1e-6),
+          );
+          expect(result.cost, closeTo(result.distanceMetres, 1e-6));
+        }
+      },
+    );
+
     test('policy returning an invalid cost is a typed failure', () {
       for (final bad in [-1.0, double.nan, double.infinity]) {
         final e = failure(
