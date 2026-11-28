@@ -174,7 +174,7 @@ class RoutingEngine {
     if (path != null) {
       final departure = seedLegs[path.seedIndex];
       final arrival = goalLegs[path.goalIndex];
-      if (departure != null)
+      if (departure != null) {
         _addAnchorLeg(
           legs,
           pieces,
@@ -184,6 +184,7 @@ class RoutingEngine {
           request,
           seeds[path.seedIndex].cost,
         );
+      }
       for (final edge in path.edges) {
         final geometry = spatialIndex.geometryOf(edge)!;
         legs.add(
@@ -198,7 +199,7 @@ class RoutingEngine {
         );
         pieces.add(geometry.coordinates);
       }
-      if (arrival != null)
+      if (arrival != null) {
         _addAnchorLeg(
           legs,
           pieces,
@@ -208,6 +209,7 @@ class RoutingEngine {
           request,
           goals[path.goalIndex].cost,
         );
+      }
       totalCost = path.cost;
     } else if (directLeg != null) {
       _addAnchorLeg(
