@@ -46,6 +46,31 @@ output WKID, and any datum transformation in its load result. Exact coordinate
 identity is only meaningful within the same recorded CRS and transformation
 contract; coordinates from different contracts must not be joined by equality.
 
+`MainRoadsRoadGraphLoader` connects the loader to the exact-topology compiler
+and returns a `MainRoadsRoadGraphResult` holding the graph and the
+`MainRoadsNetworkSourceContract` of the data it was built from. Graphs are only
+compiled after a fully successful load; retrieval, CRS and parse failures
+propagate and never produce a partial or empty graph. Routing, UI integration
+and vehicle/network semantics remain out of scope.
+
+### Known limitation: mixed-revision retrieval
+
+Layer 78 is retrieved with multiple paginated requests. The loader validates the
+service-reported feature count, initial/final OBJECTID stability, retrieved
+OBJECTIDs, pagination completeness, and source CRS before and after retrieval.
+The public Main Roads ArcGIS service does not expose a reliable dataset
+revision/snapshot identifier, so the loader cannot prove every page came from
+the same revision. If Main Roads changes geometry or topology-relevant
+attributes during a multi-page retrieval without changing the affected OBJECTIDs
+or total feature count, a load could mix revisions, giving inconsistent mapping
+or exact-topology output.
+
+Accepted as a non-blocking residual risk. If suspected, refresh the network
+after the Main Roads update has completed to replace the load. Revisit if
+inconsistent topology is observed in production, Main Roads changes its update
+behaviour, a reliable revision/snapshot mechanism becomes available, or mixed
+retrievals prove frequent enough to justify stronger verification.
+
 ## Requirements
 
 Install the following before running locally:
