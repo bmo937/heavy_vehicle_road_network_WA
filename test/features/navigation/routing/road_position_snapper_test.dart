@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:roads_map/features/navigation/application/routing/geo_math.dart';
 import 'package:roads_map/features/navigation/application/routing/road_position_snapper.dart';
 import 'package:roads_map/features/navigation/application/routing/road_spatial_index.dart';
 import 'package:roads_map/features/navigation/domain/road_graph.dart';
@@ -16,6 +17,70 @@ SnapAttempt snap(
 }
 
 void main() {
+  test('long small-cell diagonal visits only linearly many cells', () {
+    final f = GraphFixture()
+      ..node('A', coord(-31.9, 115.8))
+      ..node('B', coord(-31.7, 116.1));
+    f.road('diagonal', 'A', 'B', twoWay: false);
+    final index = RoadSpatialIndex(f.build(), cellSizeDegrees: 0.00001);
+    expect(index.rasterisedCellVisits, lessThan(9 * 50010));
+    expect(index.cellCount, lessThanOrEqualTo(index.rasterisedCellVisits));
+    for (final t in [0.0, 0.2, 0.5, 0.9, 1.0]) {
+      expect(index.candidateEdges(coord(-31.9 + t * 0.2, 115.8 + t * 0.3), 1), [
+        0,
+      ]);
+    }
+    expect(index.candidateEdges(coord(-31.89, 116.09), 1), isEmpty);
+  });
+
+  test('grid traversal covers axis and corner touches in either direction', () {
+    for (final endpoints in [
+      (coord(-31.9, 115.8), coord(-31.9, 115.84)),
+      (coord(-31.9, 115.8), coord(-31.86, 115.8)),
+      (coord(-31.9, 115.8), coord(-31.86, 115.84)),
+      (coord(-31.86, 115.8), coord(-31.9, 115.84)),
+    ]) {
+      final f = GraphFixture()
+        ..node('A', endpoints.$1)
+        ..node('B', endpoints.$2);
+      f.road('forward', 'A', 'B', twoWay: false);
+      f.road('reverse', 'B', 'A', twoWay: false);
+      final index = RoadSpatialIndex(f.build());
+      for (final t in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+        final point = coord(
+          endpoints.$1.latitude +
+              t * (endpoints.$2.latitude - endpoints.$1.latitude),
+          endpoints.$1.longitude +
+              t * (endpoints.$2.longitude - endpoints.$1.longitude),
+        );
+        expect(index.candidateEdges(point, 0), [0, 1]);
+      }
+    }
+  });
+
+  test('snap ties are resolved relative to the true minimum', () {
+    final f = GraphFixture();
+    for (final item in [
+      ('a', 10.0 + 1.5e-6),
+      ('b', 10.0 + 0.75e-6),
+      ('c', 10.0),
+    ]) {
+      final lat = item.$2 / metresPerDegree;
+      f.node('${item.$1}1', coord(lat, -0.01));
+      f.node('${item.$1}2', coord(lat, 0.01));
+      f.road(item.$1, '${item.$1}1', '${item.$1}2', twoWay: false);
+    }
+    for (final graph in [f.build(), f.build(reverseInsertion: true)]) {
+      final result = RoadPositionSnapper(RoadSpatialIndex(graph))
+          .snap(coord(0, 0), maxDistanceMetres: 20);
+      expect(result.position!.edge.id, 'b');
+      expect(
+        result.position!.snapDistanceMetres - result.nearestDistanceMetres!,
+        lessThanOrEqualTo(RoadPositionSnapper.tieToleranceMetres),
+      );
+    }
+  });
+
   test('small cells retain signed WA and WGS84 cell coordinates', () {
     for (final latitude in [-31.9, 89.9, -89.9]) {
       for (final longitude in [115.8, -179.9, 179.9]) {

@@ -146,6 +146,36 @@ void main() {
     }
   });
 
+  test('A* processes equal estimates to resolve final-edge ties', () {
+    final edges = [
+      edge('z-direct', 's', 'goal', 2),
+      edge('a-mid', 's', 'mid', 1),
+      edge('a-goal', 'mid', 'goal', 1),
+    ];
+    for (final order in [edges, edges.reversed.toList()]) {
+      final graph = RoadGraph(
+        nodes: [node('s'), node('mid'), node('goal')],
+        edges: order,
+      );
+      final result = GraphPathfinder(graph).search(
+        seeds: [const PathSeed('s', 0)],
+        goals: [const PathGoal('goal', 0)],
+        edgeCost: byLength,
+        heuristic: (n) => n.id == 's' ? 2 : (n.id == 'mid' ? 1 : 0),
+      );
+      expect(ids(result), ['a-mid', 'a-goal']);
+      expect(result.path!.cost, 2);
+      final bounded = GraphPathfinder(graph).search(
+        seeds: [const PathSeed('s', 0)],
+        goals: [const PathGoal('goal', 0)],
+        edgeCost: byLength,
+        heuristic: (n) => n.id == 's' ? 2 : (n.id == 'mid' ? 1 : 0),
+        upperBound: 2,
+      );
+      expect(bounded.path, isNull);
+    }
+  });
+
   test('near-zero tie cannot create a predecessor cycle', () {
     final g = RoadGraph(
       nodes: [node('s'), node('a'), node('b'), node('goal')],

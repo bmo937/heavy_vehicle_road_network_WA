@@ -122,7 +122,7 @@ class GraphPathfinder {
     while (queue.isNotEmpty) {
       final entry = queue.removeFirst();
       if (entry.cost > bestCost[entry.nodeId]!) continue;
-      if (entry.estimatedTotal >= best) break;
+      if (entry.estimatedTotal > best) break;
       nodesExpanded++;
 
       final goal = goalAt[entry.nodeId];

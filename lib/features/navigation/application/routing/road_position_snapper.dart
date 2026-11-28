@@ -40,7 +40,7 @@ class RoadPositionSnapper {
     required double maxDistanceMetres,
   }) {
     final candidates = index.candidateEdges(point, maxDistanceMetres);
-    SnappedRoadPosition? best;
+    final positions = <SnappedRoadPosition>[];
     double? nearest;
     for (final edgeIndex in candidates) {
       final edge = index.edgeAt(edgeIndex);
@@ -59,6 +59,13 @@ class RoadPositionSnapper {
         edgeLengthMetres: geometry.lengthMetres,
         snapDistanceMetres: projection.distanceMetres,
       );
+      positions.add(position);
+    }
+    SnappedRoadPosition? best;
+    for (final position in positions) {
+      if (position.snapDistanceMetres > nearest! + tieToleranceMetres) {
+        continue;
+      }
       if (best == null || _isBetter(position, best)) best = position;
     }
     return SnapAttempt(
@@ -69,8 +76,6 @@ class RoadPositionSnapper {
   }
 
   static bool _isBetter(SnappedRoadPosition a, SnappedRoadPosition b) {
-    final difference = a.snapDistanceMetres - b.snapDistanceMetres;
-    if (difference.abs() > tieToleranceMetres) return difference < 0;
     final byId = a.edge.id.compareTo(b.edge.id);
     if (byId != 0) return byId < 0;
     return a.segmentIndex < b.segmentIndex;

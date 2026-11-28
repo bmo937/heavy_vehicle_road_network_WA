@@ -135,20 +135,22 @@ class RouteAnchors {
       );
     }
     final direct = <AnchorLeg>[];
-    for (final from in startSides) {
-      for (final to in destinationSides) {
-        if (from.edge.id == to.edge.id && from.offset <= to.offset) {
-          direct.add(
-            AnchorLeg(
-              edge: from.edge,
-              kind: TraversalKind.sameEdgePartial,
-              startOffset: from.offset,
-              endOffset: to.offset,
-              geometry: from.geometry,
-              startCoordinate: start.coordinate,
-              endCoordinate: destination.coordinate,
-            ),
-          );
+    if (startNodeId == null || destinationNodeId == null) {
+      for (final from in startSides) {
+        for (final to in destinationSides) {
+          if (from.edge.id == to.edge.id && from.offset <= to.offset) {
+            direct.add(
+              AnchorLeg(
+                edge: from.edge,
+                kind: TraversalKind.sameEdgePartial,
+                startOffset: from.offset,
+                endOffset: to.offset,
+                geometry: from.geometry,
+                startCoordinate: start.coordinate,
+                endCoordinate: destination.coordinate,
+              ),
+            );
+          }
         }
       }
     }

@@ -9,8 +9,7 @@ import 'geo_math.dart';
 /// Reusable, immutable spatial index over the edge geometry of a [RoadGraph].
 ///
 /// A uniform grid of [cellSizeDegrees] cells maps each cell to the edges whose
-/// polyline passes through it (every segment is rasterised, so a long road
-/// never appears in cells it does not cross). A query inspects only the cells
+/// polyline passes through it. A query inspects only the cells
 /// overlapping the search radius, so its cost depends on local road density,
 /// not on the size of the graph.
 ///
@@ -24,15 +23,25 @@ class RoadSpatialIndex {
     if (!(cellSizeDegrees > 0) || !cellSizeDegrees.isFinite) {
       throw ArgumentError.value(cellSizeDegrees, 'cellSizeDegrees');
     }
+    if (180 / cellSizeDegrees > 4503599627370496) {
+      throw ArgumentError.value(cellSizeDegrees, 'cellSizeDegrees');
+    }
     final edges = <RoadEdge>[];
     final geometries = <EdgeGeometry>[];
     final indexById = <String, int>{};
     String? issue;
+    for (final edge in graph.edges) {
+      if (!edge.lengthMetres.isFinite) {
+        issue = 'Edge ${edge.id} has a non-finite length';
+        break;
+      }
+    }
     var heuristicSafe = true;
+    var cellVisits = 0;
     final cells = <(int, int), List<int>>{};
     int? minX, maxX, minY, maxY;
 
-    for (final edge in graph.edges) {
+    for (final edge in issue == null ? graph.edges : <RoadEdge>[]) {
       final from = graph.nodeById(edge.fromNodeId);
       final to = graph.nodeById(edge.toNodeId);
       if (from == null || to == null) {
@@ -60,7 +69,7 @@ class RoadSpatialIndex {
 
       final edgeCells = <(int, int)>{};
       for (var i = 0; i < geometry.segmentCount; i++) {
-        _rasterise(
+        cellVisits += _rasterise(
           geometry.coordinates[i],
           geometry.coordinates[i + 1],
           cellSizeDegrees,
@@ -90,6 +99,7 @@ class RoadSpatialIndex {
       (minX ?? 0, maxX ?? 0, minY ?? 0, maxY ?? 0),
       issue,
       heuristicSafe,
+      cellVisits,
     );
   }
 
@@ -103,6 +113,7 @@ class RoadSpatialIndex {
     this._cellBounds,
     this.graphIssue,
     this.heuristicSafe,
+    this.rasterisedCellVisits,
   );
 
   /// About 1 km, so a typical snap radius touches a handful of cells.
@@ -125,6 +136,9 @@ class RoadSpatialIndex {
 
   int get edgeCount => _edges.length;
   int get cellCount => _cells.length;
+
+  /// Number of grid cells examined while rasterising segments.
+  final int rasterisedCellVisits;
 
   RoadEdge edgeAt(int index) => _edges[index];
   EdgeGeometry geometryAt(int index) => _geometries[index];
@@ -171,7 +185,14 @@ class RoadSpatialIndex {
         }
       }
     }
-    return found.toList()..sort();
+    final padding = cellSizeDegrees / 2;
+    return (found.where((edgeIndex) {
+      final geometry = _geometries[edgeIndex];
+      return geometry.maxLongitude >= point.longitude - dLon - padding &&
+          geometry.minLongitude <= point.longitude + dLon + padding &&
+          geometry.maxLatitude >= point.latitude - dLat - padding &&
+          geometry.minLatitude <= point.latitude + dLat + padding;
+    }).toList()..sort());
   }
 
   static const double _margin = 1.01;
@@ -186,35 +207,54 @@ class RoadSpatialIndex {
         c.longitude.abs() <= 180,
   );
 
-  /// Adds the key of every cell the segment a→b passes through.
-  static void _rasterise(
+  /// Walks the grid along the segment, checking neighboring cells for
+  /// boundary and corner touches despite rounding.
+  static int _rasterise(
     SourceCoordinate a,
     SourceCoordinate b,
     double size,
     Set<(int, int)> keys,
   ) {
-    final minX = (math.min(a.longitude, b.longitude) / size).floor();
-    final maxX = (math.max(a.longitude, b.longitude) / size).floor();
-    final minY = (math.min(a.latitude, b.latitude) / size).floor();
-    final maxY = (math.max(a.latitude, b.latitude) / size).floor();
-    if (minX == maxX || minY == maxY) {
-      for (var x = minX; x <= maxX; x++) {
-        for (var y = minY; y <= maxY; y++) {
-          keys.add((x, y));
+    if (a.longitude > b.longitude ||
+        (a.longitude == b.longitude && a.latitude > b.latitude)) {
+      final swap = a;
+      a = b;
+      b = swap;
+    }
+    final x0 = a.longitude / size, y0 = a.latitude / size;
+    final x1 = b.longitude / size, y1 = b.latitude / size;
+    var x = x0.floor(), y = y0.floor();
+    final endX = x1.floor(), endY = y1.floor();
+    final dx = x1 - x0, dy = y1 - y0;
+    final stepX = dx > 0 ? 1 : -1;
+    final stepY = dy > 0 ? 1 : -1;
+    var visits = 0;
+    while (true) {
+      for (var ox = -1; ox <= 1; ox++) {
+        for (var oy = -1; oy <= 1; oy++) {
+          final cellX = x + ox, cellY = y + oy;
+          if (_segmentTouchesCell(a, b, cellX * size, cellY * size, size)) {
+            keys.add((cellX, cellY));
+          }
+          visits++;
         }
       }
-      return;
-    }
-    for (var x = minX; x <= maxX; x++) {
-      for (var y = minY; y <= maxY; y++) {
-        if (_segmentTouchesCell(a, b, x * size, y * size, size)) {
-          keys.add((x, y));
-        }
+      if (x == endX && y == endY) break;
+      final tx = x == endX
+          ? double.infinity
+          : ((stepX > 0 ? x + 1 : x) - x0) / dx;
+      final ty = y == endY
+          ? double.infinity
+          : ((stepY > 0 ? y + 1 : y) - y0) / dy;
+      if (tx <= ty) {
+        x += stepX;
+      } else {
+        y += stepY;
       }
     }
+    return visits;
   }
 
-  /// Liang–Barsky clip of a→b against a slightly padded cell.
   static bool _segmentTouchesCell(
     SourceCoordinate a,
     SourceCoordinate b,
@@ -222,7 +262,7 @@ class RoadSpatialIndex {
     double bottom,
     double size,
   ) {
-    const pad = 1e-9;
+    final pad = math.min(size * 1e-7, 1e-9);
     final x0 = a.longitude, y0 = a.latitude;
     final dx = b.longitude - x0, dy = b.latitude - y0;
     final p = [-dx, dx, -dy, dy];

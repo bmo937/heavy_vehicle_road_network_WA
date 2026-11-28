@@ -70,6 +70,16 @@ class _FixedCost extends RoutingPolicy {
   double cost(RoadEdge edge, TraversalContext context) => value;
 }
 
+class _NeverCalled extends RoutingPolicy {
+  const _NeverCalled();
+  @override
+  bool canTraverse(RoadEdge edge, TraversalContext context) =>
+      throw StateError('policy must not be called');
+  @override
+  double cost(RoadEdge edge, TraversalContext context) =>
+      throw StateError('policy must not be called');
+}
+
 void main() {
   group('anchors on partial edges', () {
     final graph = lineGraph();
@@ -184,6 +194,15 @@ void main() {
         final to = route(graph, east(-1), east(0));
         expect(to.destinationPosition.edge.id, 'a-ab');
         expect(to.edges.map((e) => e.id), ['c-da']);
+        final same = route(
+          graph,
+          east(0),
+          east(0),
+          policy: const _RejectEdges({'a-ab', 'b-ac', 'c-da'}),
+        );
+        expect(same.edges, isEmpty);
+        expect(same.distanceMetres, 0);
+        expect(same.cost, 0);
         expect(
           failure(
             () => route(
@@ -611,6 +630,56 @@ void main() {
 
   group('failures', () {
     final graph = lineGraph();
+
+    test('non-finite edge lengths fail before indexing or policy', () {
+      final f = GraphFixture()
+        ..node('A', east(0))
+        ..node('B', east(1))
+        ..node('C', east(2));
+      f
+        ..road('valid', 'A', 'B', twoWay: false)
+        ..road(
+          'invalid',
+          'B',
+          'C',
+          twoWay: false,
+          lengthMetres: double.infinity,
+        );
+      final malformed = f.build();
+      final engine = RoutingEngine(malformed);
+      expect(engine.spatialIndex.graphIssue, isNotNull);
+      expect(engine.spatialIndex.edgeCount, 0);
+      expect(engine.spatialIndex.cellCount, 0);
+      for (final policy in [
+        const DistanceRoutingPolicy(),
+        const _FixedCost(1),
+        const _NeverCalled(),
+      ]) {
+        expect(
+          failure(
+            () => engine.route(
+              RouteRequest(
+                start: east(0),
+                destination: east(2),
+                policy: policy,
+              ),
+            ),
+          ).reason,
+          RouteFailureReason.invalidGraphState,
+        );
+      }
+      for (final bad in [double.nan, double.negativeInfinity]) {
+        expect(
+          () => RoadEdge(
+            id: 'bad',
+            fromNodeId: 'A',
+            toNodeId: 'B',
+            lengthMetres: bad,
+          ),
+          throwsA(isA<AssertionError>()),
+        );
+      }
+    });
 
     test('empty graph is unavailable', () {
       final e = failure(
