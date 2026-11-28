@@ -9,9 +9,10 @@ import 'geo_math.dart';
 /// Reusable, immutable spatial index over the edge geometry of a [RoadGraph].
 ///
 /// A uniform grid of [cellSizeDegrees] cells maps each cell to the edges whose
-/// polyline passes through it. A query inspects only the cells
-/// overlapping the search radius, so its cost depends on local road density,
-/// not on the size of the graph.
+/// polyline passes through it. Cell sizes must be positive, finite, and large
+/// enough that 180 / cellSizeDegrees is at most 2^52. A query inspects only
+/// the cells overlapping the search radius, so its cost depends on local road
+/// density, not on the size of the graph.
 ///
 /// The index is built once per graph. It is query-only: it never connects
 /// roads to each other and has no influence on graph topology.
@@ -23,6 +24,7 @@ class RoadSpatialIndex {
     if (!(cellSizeDegrees > 0) || !cellSizeDegrees.isFinite) {
       throw ArgumentError.value(cellSizeDegrees, 'cellSizeDegrees');
     }
+    // Keep neighboring cell coordinates distinguishable as doubles.
     if (180 / cellSizeDegrees > 4503599627370496) {
       throw ArgumentError.value(cellSizeDegrees, 'cellSizeDegrees');
     }
@@ -262,7 +264,7 @@ class RoadSpatialIndex {
     double bottom,
     double size,
   ) {
-    final pad = math.min(size * 1e-7, 1e-9);
+    final pad = math.max(1e-12, math.min(size * 1e-7, 1e-9));
     final x0 = a.longitude, y0 = a.latitude;
     final dx = b.longitude - x0, dy = b.latitude - y0;
     final p = [-dx, dx, -dy, dy];

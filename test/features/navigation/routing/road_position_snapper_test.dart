@@ -58,6 +58,27 @@ void main() {
     }
   });
 
+  test('corner and boundary touches index adjacent cells', () {
+    for (final endpoints in [
+      (coord(0, 0), coord(0.02, 0.02)),
+      (coord(0, 0.01), coord(0.02, 0.01)),
+      (coord(0.01, 0), coord(0.01, 0.02)),
+    ]) {
+      final f = GraphFixture()
+        ..node('A', endpoints.$1)
+        ..node('B', endpoints.$2);
+      f.road('forward', 'A', 'B', twoWay: false);
+      f.road('reverse', 'B', 'A', twoWay: false);
+      final index = RoadSpatialIndex(f.build());
+      for (final delta in [-0.000001, 0.000001]) {
+        expect(index.candidateEdges(coord(0.01 + delta, 0.01 - delta), 0), [
+          0,
+          1,
+        ]);
+      }
+    }
+  });
+
   test('snap ties are resolved relative to the true minimum', () {
     final f = GraphFixture();
     for (final item in [
@@ -97,6 +118,13 @@ void main() {
         );
       }
     }
+  });
+
+  test('cell size must preserve distinct grid coordinates', () {
+    expect(
+      () => RoadSpatialIndex(lineGraph(), cellSizeDegrees: 1e-20),
+      throwsArgumentError,
+    );
   });
   test('selects the nearest edge', () {
     final f = GraphFixture()

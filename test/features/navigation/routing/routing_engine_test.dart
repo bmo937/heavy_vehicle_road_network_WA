@@ -228,6 +228,32 @@ void main() {
       }
     });
 
+    test('destination at selected one-way to-node accepts another branch', () {
+      final f = GraphFixture()
+        ..node('A', east(0))
+        ..node('B', east(1))
+        ..node('C', east(0, 0.01));
+      f
+        ..road('a-ba', 'B', 'A', twoWay: false)
+        ..road('b-ca', 'C', 'A', twoWay: false);
+      for (final graph in [f.build(), f.build(reverseInsertion: true)]) {
+        final result = route(graph, east(0, 0.01), east(0));
+        expect(result.destinationPosition.edge.id, 'a-ba');
+        expect(result.edges.map((edge) => edge.id), ['b-ca']);
+        expect(
+          failure(
+            () => route(
+              graph,
+              east(0, 0.01),
+              east(0),
+              policy: const _RejectEdges({'b-ca'}),
+            ),
+          ).reason,
+          RouteFailureReason.noTraversablePath,
+        );
+      }
+    });
+
     test('short edges disable heuristic so cheaper long chain wins', () {
       const count = 1000;
       final f = GraphFixture();
@@ -679,6 +705,15 @@ void main() {
           throwsA(isA<AssertionError>()),
         );
       }
+    });
+
+    test('NaN lengths fail validation with assertions disabled', () async {
+      final result = await Process.run('dart', [
+        'run',
+        '--no-enable-asserts',
+        'test/features/navigation/routing/routing_release_check.dart',
+      ]);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     });
 
     test('empty graph is unavailable', () {

@@ -67,7 +67,10 @@ metres, the source graph/provenance and diagnostics; failures throw
 An exact endpoint snap attaches to that graph node, without requiring a reverse
 edge. Partial legs are measured along their clipped geometry. A* falls back to
 Dijkstra if stored edge lengths are shorter than their node-to-node chords or
-the policy does not provide a positive lower bound on cost per metre.
+the policy does not provide a positive lower bound on cost per metre. The
+spatial index traverses cells along each segment, including boundary touches;
+its cell size must be finite and at least 180 / 2^52 degrees. Non-finite edge
+lengths are reported as invalid graph state before indexing.
 
 Eligibility and cost come from a `RoutingPolicy` on the `RouteRequest`
 (`canTraverse` / `cost`); the default is every edge traversable at its physical
