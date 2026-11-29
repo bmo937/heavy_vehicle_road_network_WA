@@ -94,9 +94,17 @@ class EdgeGeometry {
     for (var i = 0; i < segmentCount; i++) {
       final a = coordinates[i];
       final b = coordinates[i + 1];
-      final ax = (a.longitude - point.longitude) * metresPerLongitude;
+      final unwrappedBLongitude =
+          a.longitude + _shortestLongitudeDelta(a.longitude, b.longitude);
+      final shift =
+          360 *
+          ((point.longitude - (a.longitude + unwrappedBLongitude) / 2) / 360)
+              .round();
+      final unwrappedALongitude = a.longitude + shift;
+      final unwrappedB = unwrappedBLongitude + shift;
+      final ax = (unwrappedALongitude - point.longitude) * metresPerLongitude;
       final ay = (a.latitude - point.latitude) * metresPerDegree;
-      final dx = (b.longitude - a.longitude) * metresPerLongitude;
+      final dx = (unwrappedB - unwrappedALongitude) * metresPerLongitude;
       final dy = (b.latitude - a.latitude) * metresPerDegree;
       final lengthSquared = dx * dx + dy * dy;
       final t = lengthSquared == 0
@@ -121,9 +129,13 @@ class EdgeGeometry {
     } else {
       snapped = SourceCoordinate(
         latitude: a.latitude + bestT * (b.latitude - a.latitude),
-        longitude: a.longitude + bestT * (b.longitude - a.longitude),
+        longitude: _normaliseLongitude(
+          a.longitude +
+              bestT * _shortestLongitudeDelta(a.longitude, b.longitude),
+        ),
       );
     }
+
     final offset = math.min(
       lengthMetres,
       cumulativeMetres[bestSegment] + haversineMetres(a, snapped),
@@ -134,6 +146,19 @@ class EdgeGeometry {
       offsetMetres: offset,
       distanceMetres: haversineMetres(point, snapped),
     );
+  }
+
+  static double _shortestLongitudeDelta(double from, double to) {
+    final delta = to - from;
+    if (delta > 180) return delta - 360;
+    if (delta < -180) return delta + 360;
+    return delta;
+  }
+
+  static double _normaliseLongitude(double longitude) {
+    if (longitude > 180) return longitude - 360;
+    if (longitude < -180) return longitude + 360;
+    return longitude;
   }
 
   /// Coordinates travelling forward from [fromOffset] to [toOffset].

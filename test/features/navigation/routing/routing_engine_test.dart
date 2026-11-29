@@ -81,6 +81,89 @@ class _NeverCalled extends RoutingPolicy {
 }
 
 void main() {
+  test('routes and geometry stay short across the antimeridian', () {
+    final f = GraphFixture()
+      ..node('A', coord(0, 179.999))
+      ..node('B', coord(0, -179.999));
+    f.road('crossing', 'A', 'B');
+    final result = route(f.build(), coord(0, 180), coord(0, -179.999));
+    final expected = haversineMetres(coord(0, 180), coord(0, -179.999));
+    expect(result.edges.map((edge) => edge.id), ['crossing']);
+    expect(result.distanceMetres, closeTo(expected, 0.01));
+    expect(result.geometry.first.longitude, 180);
+    expect(result.geometry.last.longitude, -179.999);
+    expect(
+      haversineMetres(result.geometry.first, result.geometry.last),
+      closeTo(result.distanceMetres, 0.01),
+    );
+
+    final reverse = route(f.build(), coord(0, -179.999), coord(0, 180));
+    expect(reverse.edges.map((edge) => edge.id), ['crossing~r']);
+    expect(reverse.distanceMetres, closeTo(expected, 0.01));
+    expect(reverse.geometry.first.longitude, -179.999);
+    expect(reverse.geometry.last.longitude, 180);
+  });
+
+  test('exact node anchors ignore the selected edge direction', () {
+    final startFixture = GraphFixture()
+      ..node('A', east(0))
+      ..node('B', east(0, 0.01))
+      ..node('C', east(1))
+      ..node('D', east(-1));
+    startFixture
+      ..road('a-in', 'D', 'A', twoWay: false)
+      ..road('z-out', 'A', 'C', twoWay: false);
+
+    final destinationFixture = GraphFixture()
+      ..node('A', east(0))
+      ..node('B', east(1))
+      ..node('C', east(-1))
+      ..node('D', east(0, 0.01));
+    destinationFixture
+      ..road('a-out', 'A', 'B', twoWay: false)
+      ..road('z-in', 'C', 'A', twoWay: false);
+
+    for (final graph in [
+      startFixture.build(),
+      startFixture.build(reverseInsertion: true),
+    ]) {
+      final result = route(graph, east(0), east(1));
+      expect(result.startPosition.edge.id, 'a-in');
+      expect(result.edges.map((edge) => edge.id), ['z-out']);
+      expect(
+        failure(
+          () => route(
+            graph,
+            east(0),
+            east(1),
+            policy: const _RejectEdges({'z-out'}),
+          ),
+        ).reason,
+        RouteFailureReason.noTraversablePath,
+      );
+    }
+
+    for (final graph in [
+      destinationFixture.build(),
+      destinationFixture.build(reverseInsertion: true),
+    ]) {
+      final result = route(graph, east(-1), east(0));
+      expect(result.destinationPosition.edge.id, 'a-out');
+      expect(result.edges.map((edge) => edge.id), ['z-in']);
+      expect(
+        failure(
+          () => route(
+            graph,
+            east(-1),
+            east(0),
+            policy: const _RejectEdges({'z-in'}),
+          ),
+        ).reason,
+        RouteFailureReason.noTraversablePath,
+      );
+    }
+  });
+
   group('anchors on partial edges', () {
     final graph = lineGraph();
 

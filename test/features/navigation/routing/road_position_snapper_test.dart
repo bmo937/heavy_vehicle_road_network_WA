@@ -120,6 +120,64 @@ void main() {
     }
   });
 
+  test('wrapped query windows find nearby edges across the antimeridian', () {
+    for (final (edgeLongitude, requestLongitude) in [
+      (-179.999, 179.999),
+      (179.999, -179.999),
+    ]) {
+      final f = GraphFixture()
+        ..node('A', coord(0, edgeLongitude))
+        ..node(
+          'B',
+          coord(
+            0,
+            edgeLongitude + (edgeLongitude < 0 ? 0.001 : -0.001),
+          ),
+        );
+      f.road('wrapped', 'A', 'B', twoWay: false);
+      for (final graph in [f.build(), f.build(reverseInsertion: true)]) {
+        final index = RoadSpatialIndex(graph);
+        final point = coord(0, requestLongitude);
+        final candidates = index.candidateEdges(point, 500);
+        expect(candidates, isNotEmpty);
+        expect(candidates.toSet().length, candidates.length);
+        final snap = RoadPositionSnapper(index).snap(
+          point,
+          maxDistanceMetres: 500,
+        );
+        expect(snap.position!.edge.id, 'wrapped');
+        expect(
+          snap.position!.snapDistanceMetres,
+          closeTo(haversineMetres(point, coord(0, edgeLongitude)), 0.01),
+        );
+      }
+    }
+  });
+
+  test('antimeridian candidates and snap ties are deterministic', () {
+    final f = GraphFixture()
+      ..node('ZA', coord(0, 179.998))
+      ..node('ZB', coord(0, 179.999))
+      ..node('AA', coord(0, -179.999))
+      ..node('AB', coord(0, -179.998));
+    f
+      ..road('z-side', 'ZA', 'ZB', twoWay: false)
+      ..road('a-side', 'AA', 'AB', twoWay: false);
+    for (final graph in [f.build(), f.build(reverseInsertion: true)]) {
+      final index = RoadSpatialIndex(graph);
+      final candidates = index.candidateEdges(coord(0, 180), 500);
+      expect(candidates.toSet().length, candidates.length);
+      expect(
+        RoadPositionSnapper(index)
+            .snap(coord(0, 180), maxDistanceMetres: 500)
+            .position!
+            .edge
+            .id,
+        'a-side',
+      );
+    }
+  });
+
   test('cell size must preserve distinct grid coordinates', () {
     expect(
       () => RoadSpatialIndex(lineGraph(), cellSizeDegrees: 1e-20),

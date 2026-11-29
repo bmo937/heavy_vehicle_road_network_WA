@@ -71,7 +71,7 @@ class RoadSpatialIndex {
 
       final edgeCells = <(int, int)>{};
       for (var i = 0; i < geometry.segmentCount; i++) {
-        cellVisits += _rasterise(
+        cellVisits += _rasteriseWrapped(
           geometry.coordinates[i],
           geometry.coordinates[i + 1],
           cellSizeDegrees,
@@ -169,14 +169,14 @@ class RoadSpatialIndex {
                 _margin,
           );
     final (boundsMinX, boundsMaxX, boundsMinY, boundsMaxY) = _cellBounds;
-    final minX = math.max(
-      boundsMinX,
-      _cell(math.max(-180, point.longitude - dLon)),
-    );
-    final maxX = math.min(
-      boundsMaxX,
-      _cell(math.min(180, point.longitude + dLon)),
-    );
+    final longitudeRanges = _longitudeRanges(point.longitude, dLon);
+    final cellRanges = [
+      for (final (minimum, maximum) in longitudeRanges)
+        (
+          math.max(boundsMinX, _cell(minimum)),
+          math.min(boundsMaxX, _cell(maximum)),
+        ),
+    ];
     final minY = math.max(
       boundsMinY,
       _cell(math.max(-90, point.latitude - dLat)),
@@ -186,32 +186,57 @@ class RoadSpatialIndex {
       _cell(math.min(90, point.latitude + dLat)),
     );
     final found = <int>{};
-    if (minX > maxX || minY > maxY) return const [];
-    final width = maxX - minX + 1;
+    if (minY > maxY) return const [];
     final height = maxY - minY + 1;
-    if (width > _cells.length ~/ height) {
-      for (final entry in _cells.entries) {
-        final (x, y) = entry.key;
-        if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
-          found.addAll(entry.value);
+    for (final (minX, maxX) in cellRanges) {
+      if (minX > maxX) continue;
+      final width = maxX - minX + 1;
+      if (width > _cells.length ~/ height) {
+        for (final entry in _cells.entries) {
+          final (x, y) = entry.key;
+          if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
+            found.addAll(entry.value);
+          }
         }
-      }
-    } else {
-      for (var x = minX; x <= maxX; x++) {
-        for (var y = minY; y <= maxY; y++) {
-          final list = _cells[(x, y)];
-          if (list != null) found.addAll(list);
+      } else {
+        for (var x = minX; x <= maxX; x++) {
+          for (var y = minY; y <= maxY; y++) {
+            final list = _cells[(x, y)];
+            if (list != null) found.addAll(list);
+          }
         }
       }
     }
     final padding = cellSizeDegrees / 2;
     return (found.where((edgeIndex) {
       final geometry = _geometries[edgeIndex];
-      return geometry.maxLongitude >= point.longitude - dLon - padding &&
-          geometry.minLongitude <= point.longitude + dLon + padding &&
+      final longitudeMatches =
+          geometry.maxLongitude - geometry.minLongitude > 180 ||
+          longitudeRanges.any(
+            (range) =>
+                geometry.maxLongitude >= range.$1 - padding &&
+                geometry.minLongitude <= range.$2 + padding,
+          );
+      return longitudeMatches &&
           geometry.maxLatitude >= point.latitude - dLat - padding &&
           geometry.minLatitude <= point.latitude + dLat + padding;
     }).toList()..sort());
+  }
+
+  static List<(double, double)> _longitudeRanges(
+    double longitude,
+    double radius,
+  ) {
+    if (radius >= 180) return const [(-180, 180)];
+    final minimum = longitude - radius;
+    final maximum = longitude + radius;
+    if (minimum <= -180) {
+      return [(minimum + 360, 180), (-180, maximum)];
+    }
+    if (maximum >= 180) {
+      return [(minimum, 180), (-180, maximum - 360)];
+    }
+    return [(minimum, maximum)];
   }
 
   static const double _margin = 1.01;
@@ -228,6 +253,50 @@ class RoadSpatialIndex {
 
   /// Walks the grid along the segment, checking neighboring cells for
   /// boundary and corner touches despite rounding.
+  static int _rasteriseWrapped(
+    SourceCoordinate a,
+    SourceCoordinate b,
+    double size,
+    Set<(int, int)> keys,
+  ) {
+    final difference = b.longitude - a.longitude;
+    if (difference < -180) {
+      final endLongitude = b.longitude + 360;
+      final fraction = (180 - a.longitude) / (endLongitude - a.longitude);
+      final latitude = a.latitude + fraction * (b.latitude - a.latitude);
+      return _rasterise(
+            a,
+            SourceCoordinate(latitude: latitude, longitude: 180),
+            size,
+            keys,
+          ) +
+          _rasterise(
+            SourceCoordinate(latitude: latitude, longitude: -180),
+            b,
+            size,
+            keys,
+          );
+    }
+    if (difference > 180) {
+      final endLongitude = b.longitude - 360;
+      final fraction = (-180 - a.longitude) / (endLongitude - a.longitude);
+      final latitude = a.latitude + fraction * (b.latitude - a.latitude);
+      return _rasterise(
+            a,
+            SourceCoordinate(latitude: latitude, longitude: -180),
+            size,
+            keys,
+          ) +
+          _rasterise(
+            SourceCoordinate(latitude: latitude, longitude: 180),
+            b,
+            size,
+            keys,
+          );
+    }
+    return _rasterise(a, b, size, keys);
+  }
+
   static int _rasterise(
     SourceCoordinate a,
     SourceCoordinate b,

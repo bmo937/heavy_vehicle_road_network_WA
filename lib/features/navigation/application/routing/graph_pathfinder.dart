@@ -1,6 +1,7 @@
 import '../../domain/road_edge.dart';
 import '../../domain/road_graph.dart';
 import '../../domain/road_node.dart';
+import '../../domain/routing/route_failure.dart';
 
 /// A node the search may start from, with the cost already incurred to reach
 /// it (for example a partial first edge).
@@ -68,9 +69,6 @@ class GraphPathfinder {
 
   final RoadGraph graph;
 
-  /// Costs closer than this are treated as equal.
-  static const double costTolerance = 1e-9;
-
   PathSearchOutcome search({
     required List<PathSeed> seeds,
     required List<PathGoal> goals,
@@ -80,6 +78,7 @@ class GraphPathfinder {
   }) {
     final goalAt = <String, (int, double)>{};
     for (var i = 0; i < goals.length; i++) {
+      _validateFiniteNonNegative(goals[i].cost, 'goal cost');
       final existing = goalAt[goals[i].nodeId];
       if (existing == null || goals[i].cost < existing.$2) {
         goalAt[goals[i].nodeId] = (i, goals[i].cost);
@@ -99,13 +98,16 @@ class GraphPathfinder {
 
     for (var i = 0; i < seeds.length; i++) {
       final seed = seeds[i];
+      _validateFiniteNonNegative(seed.cost, 'seed cost');
       final known = bestCost[seed.nodeId];
       if (known != null && seed.cost >= known) continue;
       bestCost[seed.nodeId] = seed.cost;
       predecessor[seed.nodeId] = _Predecessor.seed(i);
+      final estimateFromSeed = estimate(seed.nodeId);
+      _validateFiniteNonNegative(estimateFromSeed, 'heuristic');
       queue.add(
         _Entry(
-          seed.cost + estimate(seed.nodeId),
+          _checkedAdd(seed.cost, estimateFromSeed),
           sequence++,
           seed.nodeId,
           seed.cost,
@@ -127,8 +129,8 @@ class GraphPathfinder {
 
       final goal = goalAt[entry.nodeId];
       if (goal != null) {
-        final total = entry.cost + goal.$2;
-        if (total < best - costTolerance) {
+        final total = _checkedAdd(entry.cost, goal.$2);
+        if (total < best) {
           best = total;
           bestNodeId = entry.nodeId;
           bestGoalIndex = goal.$1;
@@ -139,21 +141,24 @@ class GraphPathfinder {
         edgesConsidered++;
         final cost = edgeCost(edge);
         if (cost == null) continue;
-        final nextCost = entry.cost + cost;
+        _validateFiniteNonNegative(cost, 'edge cost');
+        final nextCost = _checkedAdd(entry.cost, cost);
         final known = bestCost[edge.toNodeId];
-        if (known == null || nextCost < known - costTolerance) {
+        if (known == null || nextCost < known) {
           bestCost[edge.toNodeId] = nextCost;
           predecessor[edge.toNodeId] = _Predecessor.edge(edge, entry.nodeId);
+          final nodeHeuristic = estimate(edge.toNodeId);
+          _validateFiniteNonNegative(nodeHeuristic, 'heuristic');
           queue.add(
             _Entry(
-              nextCost + estimate(edge.toNodeId),
+              _checkedAdd(nextCost, nodeHeuristic),
               sequence++,
               edge.toNodeId,
               nextCost,
             ),
           );
-        } else if (entry.cost < known &&
-            nextCost <= known + costTolerance &&
+        } else if (nextCost == known &&
+            entry.cost < known &&
             predecessor[edge.toNodeId]!.edge != null &&
             edge.id.compareTo(predecessor[edge.toNodeId]!.edge!.id) < 0) {
           // Strictly decreasing stored costs keep predecessor links acyclic.
@@ -192,6 +197,26 @@ class GraphPathfinder {
       nodesExpanded: nodesExpanded,
       edgesConsidered: edgesConsidered,
     );
+  }
+
+  static void _validateFiniteNonNegative(double value, String label) {
+    if (!value.isFinite || value < 0) {
+      throw RouteFailureException(
+        RouteFailureReason.invalidPolicy,
+        'Path $label must be finite and non-negative, got $value',
+      );
+    }
+  }
+
+  static double _checkedAdd(double a, double b) {
+    final sum = a + b;
+    if (!sum.isFinite || (a > 0 && b > 0 && sum == a)) {
+      throw RouteFailureException(
+        RouteFailureReason.invalidPolicy,
+        'Accumulated path cost is not representable as a finite double',
+      );
+    }
+    return sum;
   }
 
   /// Whether any goal is reachable from any seed along directed edges,

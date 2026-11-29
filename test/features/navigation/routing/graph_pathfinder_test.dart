@@ -3,6 +3,7 @@ import 'package:roads_map/features/navigation/application/routing/graph_pathfind
 import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_graph.dart';
 import 'package:roads_map/features/navigation/domain/road_node.dart';
+import 'package:roads_map/features/navigation/domain/routing/route_failure.dart';
 
 RoadNode node(String id, [double lon = 0]) =>
     RoadNode(id: id, latitude: 0, longitude: lon);
@@ -144,6 +145,64 @@ void main() {
       // The final hop into d ties between m-d and z-d: the smaller id wins.
       expect(ids(run(g, 'a', 'd')), ['a-m-d', 'm-d']);
     }
+  });
+
+  test('strict cost improvements are preserved at arbitrary finite scales', () {
+    final g = RoadGraph(
+      nodes: [node('start'), node('mid'), node('goal')],
+      edges: [
+        edge('a-direct', 'start', 'goal', 1),
+        edge('b-mid', 'start', 'mid', 1),
+        edge('z-goal', 'mid', 'goal', 1),
+      ],
+    );
+    for (final scale in [1.0, 1e10]) {
+      final result = run(
+        g,
+        'start',
+        'goal',
+        cost: (e) => switch (e.id) {
+          'a-direct' => 8e-10 * scale,
+          'b-mid' || 'z-goal' => 1e-10 * scale,
+          _ => null,
+        },
+      );
+      expect(ids(result), ['b-mid', 'z-goal']);
+      expect(result.path!.cost, 2e-10 * scale);
+    }
+  });
+
+  test('zero-cost edges remain traversable without predecessor cycles', () {
+    final g = RoadGraph(
+      nodes: [node('start'), node('mid'), node('goal')],
+      edges: [
+        edge('a-zero', 'start', 'mid', 0),
+        edge('b-zero', 'mid', 'start', 0),
+        edge('z-goal', 'mid', 'goal', 1),
+      ],
+    );
+    final result = run(g, 'start', 'goal');
+    expect(ids(result), ['a-zero', 'z-goal']);
+    expect(result.path!.cost, 1);
+  });
+
+  test('unrepresentable accumulated costs are rejected', () {
+    final g = RoadGraph(
+      nodes: [node('start'), node('mid'), node('goal')],
+      edges: [
+        edge('large-1', 'start', 'mid', 1),
+        edge('large-2', 'mid', 'goal', 1),
+      ],
+    );
+    expect(
+      () => run(
+        g,
+        'start',
+        'goal',
+        cost: (_) => 1e308,
+      ),
+      throwsA(isA<RouteFailureException>()),
+    );
   });
 
   test('A* processes equal estimates to resolve final-edge ties', () {
