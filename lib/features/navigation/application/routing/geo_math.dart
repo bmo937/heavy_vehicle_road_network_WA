@@ -13,9 +13,13 @@ double haversineMetres(SourceCoordinate a, SourceCoordinate b) {
   final lat1 = a.latitude * math.pi / 180;
   final lat2 = b.latitude * math.pi / 180;
   final deltaLat = lat2 - lat1;
-  final longitudeDifference = b.longitude - a.longitude;
-  final deltaLongitude =
-      ((longitudeDifference + 540) % 360 - 180) * math.pi / 180;
+  var longitudeDifference = b.longitude - a.longitude;
+  if (longitudeDifference > 180) {
+    longitudeDifference -= 360;
+  } else if (longitudeDifference < -180) {
+    longitudeDifference += 360;
+  }
+  final deltaLongitude = longitudeDifference * math.pi / 180;
   final value =
       math.pow(math.sin(deltaLat / 2), 2) +
       math.cos(lat1) *
