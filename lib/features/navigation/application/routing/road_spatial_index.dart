@@ -260,6 +260,14 @@ class RoadSpatialIndex {
     Set<(int, int)> keys,
   ) {
     final difference = b.longitude - a.longitude;
+    if (difference.abs() == 360) {
+      return _rasterise(
+        a,
+        SourceCoordinate(latitude: b.latitude, longitude: a.longitude),
+        size,
+        keys,
+      );
+    }
     if (difference < -180) {
       final endLongitude = b.longitude + 360;
       final fraction = (180 - a.longitude) / (endLongitude - a.longitude);
