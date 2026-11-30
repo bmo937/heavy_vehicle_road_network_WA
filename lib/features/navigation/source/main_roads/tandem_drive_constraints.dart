@@ -244,6 +244,10 @@ Object? _freeze(Object? value) {
 String _identifier(Object? value, String field) {
   if (value is String && value.trim().isNotEmpty) return value;
   if (value is int) return value.toString();
+  if (value is double && value.isFinite &&
+      value.abs() <= 9007199254740991 && value == value.truncateToDouble()) {
+    return value.toInt().toString();
+  }
   throw FormatException('Missing or invalid $field');
 }
 

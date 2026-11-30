@@ -128,6 +128,19 @@ void main() {
         throwsFormatException);
   });
 
+  test('normalizes integral numeric node IDs without losing source values', () {
+    final first = restriction(2, 'x');
+    final second = restriction(3, 'x');
+    (first['properties'] as Map)['NO_NODE_ID'] = 123.0;
+    (second['properties'] as Map)['NO_NODE_ID'] = 123;
+    final result = compile({}, {2: [first], 3: [second]});
+    expect(result.intersectionRestrictions.single.nodeId, '123');
+    expect((result.intersectionRestrictions.single.sources.first.feature[
+        'properties'] as Map)['NO_NODE_ID'], 123.0);
+    (first['properties'] as Map)['NO_NODE_ID'] = 123.5;
+    expect(() => compile({}, {2: [first]}), throwsFormatException);
+  });
+
   test('rejects malformed, mislabeled and incomplete snapshots', () {
     final missingId = bridge(1);
     (missingId['properties'] as Map).remove('STR_NO');
