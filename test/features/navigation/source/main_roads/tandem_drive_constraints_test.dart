@@ -122,6 +122,10 @@ void main() {
     moved['geometry'] = {'type': 'Point', 'coordinates': [116, -32]};
     expect(() => compile({}, {1: [restriction(1, 'x')], 2: [moved]}),
         throwsFormatException);
+    final elevated = bridge(2);
+    elevated['geometry'] = {'type': 'Point', 'coordinates': [115, -32, 2]};
+    expect(() => compile({1: [bridge(1)], 2: [elevated]}, {}),
+        throwsFormatException);
   });
 
   test('rejects malformed, mislabeled and incomplete snapshots', () {

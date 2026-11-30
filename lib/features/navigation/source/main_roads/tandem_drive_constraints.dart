@@ -197,8 +197,8 @@ Iterable<_Record> _records(
         throw FormatException('Invalid $kind point geometry');
       }
       final coordinates = geometry['coordinates'] as List;
-      if (coordinates.length != 2 || coordinates[0] is! num ||
-          coordinates[1] is! num) {
+      if (coordinates.length < 2 || coordinates.length > 3 ||
+          coordinates.any((value) => value is! num || !value.isFinite)) {
         throw FormatException('Invalid $kind point coordinates');
       }
       final lon = (coordinates[0] as num).toDouble();
@@ -215,6 +215,7 @@ Iterable<_Record> _records(
       yield _Record(
         properties,
         SourceCoordinate(latitude: lat, longitude: lon),
+        coordinates,
         TandemDriveConstraintSource._(
           network: batch.network, sourceContract: batch.sourceContract,
           feature: feature,
@@ -255,9 +256,10 @@ String? _condition(Map<String, dynamic> properties) {
 }
 
 class _Record {
-  _Record(this.properties, this.location, this.source);
+  _Record(this.properties, this.location, this.coordinates, this.source);
   final Map<String, dynamic> properties;
   final SourceCoordinate location;
+  final List coordinates;
   final TandemDriveConstraintSource source;
 }
 
@@ -280,7 +282,10 @@ class _Group {
 }
 
 void _checkConsistent(_Record first, _Record other, List<String> fields) {
-  if (first.location != other.location) {
+  if (first.location != other.location ||
+      first.coordinates.length != other.coordinates.length ||
+      (first.coordinates.length == 3 &&
+          first.coordinates[2] != other.coordinates[2])) {
     throw const FormatException('Conflicting constraint locations');
   }
   for (final field in fields) {
