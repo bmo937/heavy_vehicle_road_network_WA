@@ -37,9 +37,8 @@ The Main Roads edge builder accepts an explicitly selected source part and
 inclusive vertex range; it does not discover junctions or build a graph.
 Each edge retains the original feature attributes and its own ordered geometry.
 Reversing an edge reverses its geometry, not the source attributes or their
-feature-wide SLK and distance ranges. Network metadata is not interpreted:
-Tandem Drive Network 1's exclusion-road semantics are not generalized to
-other networks.
+feature-wide SLK and distance ranges. The edge builder does not interpret
+network metadata.
 
 The production Main Roads layer-78 loader records the source WKID, requested
 output WKID, and any datum transformation in its load result. Exact coordinate
@@ -50,8 +49,8 @@ contract; coordinates from different contracts must not be joined by equality.
 and returns a `MainRoadsRoadGraphResult` holding the graph and the
 `MainRoadsNetworkSourceContract` of the data it was built from. Graphs are only
 compiled after a fully successful load; retrieval, CRS and parse failures
-propagate and never produce a partial or empty graph. UI integration and
-vehicle/network semantics remain out of scope.
+propagate and never produce a partial or empty graph. UI integration remains
+out of scope.
 
 ### Routing core
 
@@ -74,10 +73,25 @@ lengths are reported as invalid graph state before indexing.
 
 Eligibility and cost come from a `RoutingPolicy` on the `RouteRequest`
 (`canTraverse` / `cost`); the default is every edge traversable at its physical
-distance. The search never reads Main Roads attributes, so `MAX_NETWORK` and
-`NETWORK_CATEGORY` remain source provenance only, and no vehicle, RAV or Tandem
-Drive Network semantics are implemented. `MainRoadsRoadGraphResult
-.createRoutingEngine()` keeps the `MainRoadsNetworkSourceContract` on results.
+distance. `TandemDriveRoutingPolicy(TandemDriveNetwork(n))` can instead be
+supplied on a request: it permits Main Roads edges only when their valid
+`MAX_NETWORK` is at least the selected network (1–10). Unknown or invalid
+source metadata is excluded. It does not interpret `NETWORK_CATEGORY` or
+generalize Network 1's special exclusion-road semantics. The search never
+reads Main Roads attributes. `MainRoadsRoadGraphResult.createRoutingEngine()`
+keeps the `MainRoadsNetworkSourceContract` on results.
+
+`TandemDriveConstraintCompiler` compiles bridge and intersection point GeoJSON
+into immutable constraints. Supply one complete `TandemDriveConstraintBatch`
+per network 1–10 for each kind, including empty layers, with the retrieval
+source contract; the caller must ensure the snapshots are complete and
+consistent. The compiler requires matching service/CRS/transformation
+contracts, groups bridges by `STR_NO` and restrictions by `NO_NODE_ID` and
+exact raw `CONDITION`, and rejects conflicting records or gaps in network
+membership. Each constraint retains its inclusive applicability interval,
+location, raw condition and immutable original features with layer provenance.
+Conditions are not parsed, and neither bridge traversal nor turn restrictions
+are enforced by the routing policy yet.
 
 ### Known limitation: mixed-revision retrieval
 
