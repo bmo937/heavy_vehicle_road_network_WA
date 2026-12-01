@@ -116,12 +116,18 @@ explicitly supplies its `bridgeCondition` token after verifying the exact raw
 source condition. Turn mappings identify prohibited movements; the raw
 condition is retained for audit rather than interpreted as code. These APIs
 evaluate whole graph edges and movements, not clipped partial-edge positions.
-The existing routing engine and pathfinder reject graphs with attached
-constraints before building a spatial index because they cannot yet enforce
-them. The existing
+`GraphPathfinder.search`, `isReachable` and `RouteRequest` accept an explicit
+`RoutingConstraintContext` containing a registered `NetworkSelection` and
+exact satisfied condition tokens. Constrained graphs require this context;
+missing or unregistered selections fail closed, including zero-edge routes.
+Search enforces edge and directed-turn constraints, retaining distinct incoming
+edges at intersections. The engine also checks non-empty partial-edge and
+same-edge traversals against whole-edge constraints and enforces turns at
+partial-edge boundaries. It does not infer a starting turn or a finishing turn
+at an exact node. Unconstrained callers need no context. The existing
 `TandemDriveRoutingPolicy` on an unconstrained graph still checks only road
 metadata; its route results are not bridge- or turn-compliant. No automatic
-source association or constraint-aware route search is included.
+source association is included.
 
 ### Known limitation: mixed-revision retrieval
 

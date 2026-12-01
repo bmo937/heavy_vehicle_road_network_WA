@@ -6,6 +6,17 @@ class NetworkSelection {
   final String network;
 }
 
+/// Explicit, source-neutral permissions for one routing query.
+class RoutingConstraintContext {
+  RoutingConstraintContext({
+    required this.selection,
+    Set<String> satisfiedConditions = const {},
+  }) : satisfiedConditions = Set.unmodifiable(satisfiedConditions);
+
+  final NetworkSelection selection;
+  final Set<String> satisfiedConditions;
+}
+
 /// A restriction applying to an explicit set of networks in one family.
 ///
 /// A non-null condition must be explicitly satisfied by the caller. Source
@@ -70,7 +81,7 @@ class RoutingConstraints {
 
   bool get isEmpty => edges.isEmpty && turns.isEmpty && validNetworks.isEmpty;
 
-  bool _valid(NetworkSelection selection) =>
+  bool isValidSelection(NetworkSelection selection) =>
       validNetworks[selection.family]?.contains(selection.network) ?? false;
 
   bool canTraverseEdge(
@@ -78,7 +89,7 @@ class RoutingConstraints {
     NetworkSelection selection, {
     Set<String> satisfiedConditions = const {},
   }) =>
-      _valid(selection) &&
+      isValidSelection(selection) &&
       (edges[edgeId] ?? const <RoutingConstraint>[]).every(
         (constraint) => constraint.allows(selection, satisfiedConditions),
       );
@@ -88,7 +99,7 @@ class RoutingConstraints {
     NetworkSelection selection, {
     Set<String> satisfiedConditions = const {},
   }) =>
-      _valid(selection) &&
+      isValidSelection(selection) &&
       (turns[turn] ?? const <RoutingConstraint>[]).every(
         (constraint) => constraint.allows(selection, satisfiedConditions),
       );

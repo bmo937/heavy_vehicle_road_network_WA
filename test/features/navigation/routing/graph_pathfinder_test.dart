@@ -4,6 +4,7 @@ import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_graph.dart';
 import 'package:roads_map/features/navigation/domain/road_node.dart';
 import 'package:roads_map/features/navigation/domain/routing/route_failure.dart';
+import 'package:roads_map/features/navigation/domain/routing/routing_constraints.dart';
 
 RoadNode node(String id, [double lon = 0]) =>
     RoadNode(id: id, latitude: 0, longitude: lon);
@@ -17,15 +18,302 @@ PathSearchOutcome run(
   String from,
   String to, {
   double? Function(RoadEdge)? cost,
-}) => GraphPathfinder(graph).search(
-  seeds: [PathSeed(from, 0)],
-  goals: [PathGoal(to, 0)],
-  edgeCost: cost ?? byLength,
-);
+}) =>
+    GraphPathfinder(graph).search(
+      seeds: [PathSeed(from, 0)],
+      goals: [PathGoal(to, 0)],
+      edgeCost: cost ?? byLength,
+    );
 
 List<String> ids(PathSearchOutcome o) => [for (final e in o.path!.edges) e.id];
 
 void main() {
+  group('generic graph constraints', () {
+    final context = RoutingConstraintContext(
+      selection: const NetworkSelection('fleet', 'selected'),
+    );
+    RoutingConstraint restriction({String? condition}) => RoutingConstraint(
+          family: 'fleet',
+          networks: ['selected'],
+          source: 'test',
+          condition: condition,
+        );
+    RoadGraph constrained({
+      Map<String, Iterable<RoutingConstraint>> edges = const {},
+      Map<GraphTurn, Iterable<RoutingConstraint>> turns = const {},
+      bool detour = true,
+    }) =>
+        RoadGraph(
+          nodes: [node('a'), node('b'), node('c'), node('d')],
+          edges: [
+            edge('ab', 'a', 'b', 1),
+            edge('bd', 'b', 'd', 1),
+            if (detour) ...[
+              edge('ac', 'a', 'c', 2),
+              edge('cb', 'c', 'b', 2),
+            ],
+          ],
+          constraints: RoutingConstraints(
+            edges: edges,
+            turns: turns,
+            validNetworks: {
+              'fleet': ['selected', 'other'],
+            },
+          ),
+        );
+    PathSearchOutcome search(
+      RoadGraph graph, {
+      RoutingConstraintContext? permissions,
+      double upperBound = double.infinity,
+      bool astar = false,
+    }) =>
+        GraphPathfinder(graph).search(
+          seeds: [const PathSeed('a', 0)],
+          goals: [const PathGoal('d', 0)],
+          edgeCost: byLength,
+          constraintContext: permissions ?? context,
+          upperBound: upperBound,
+          heuristic: astar ? (n) => n.id == 'd' ? 0 : 1 : null,
+        );
+
+    test('registered permitted edges preserve costs', () {
+      final result = search(constrained());
+      expect(ids(result), ['ab', 'bd']);
+      expect(result.path!.cost, 2);
+      expect(
+        ids(search(
+          constrained(edges: {
+            'ab': [restriction()]
+          }),
+          permissions: RoutingConstraintContext(
+            selection: const NetworkSelection('fleet', 'other'),
+          ),
+        )),
+        ['ab', 'bd'],
+      );
+    });
+
+    test('condition permissions are an immutable query snapshot', () {
+      final tokens = {'exact'};
+      final permissions = RoutingConstraintContext(
+        selection: context.selection,
+        satisfiedConditions: tokens,
+      );
+      tokens.clear();
+      expect(permissions.satisfiedConditions, {'exact'});
+      expect(() => permissions.satisfiedConditions.clear(),
+          throwsUnsupportedError);
+    });
+
+    test('blocked edge forces an alternate path or yields no route', () {
+      final blocked = {
+        'ab': [restriction()]
+      };
+      expect(ids(search(constrained(edges: blocked))), ['ac', 'cb', 'bd']);
+      final graph = constrained(edges: blocked, detour: false);
+      expect(search(graph).path, isNull);
+      expect(
+        GraphPathfinder(graph).isReachable(
+          ['a'],
+          {'d'},
+          constraintContext: context,
+        ),
+        isFalse,
+      );
+    });
+
+    test('turn search retains distinct arrivals at the same node', () {
+      final graph = constrained(turns: {
+        ('ab', 'bd'): [restriction()]
+      });
+      for (final astar in [false, true]) {
+        final result = search(graph, astar: astar);
+        expect(ids(result), ['ac', 'cb', 'bd']);
+        expect(result.path!.cost, 5);
+        expect(search(graph, astar: astar, upperBound: 5).path, isNull);
+        expect(search(graph, astar: astar, upperBound: 6).path!.cost, 5);
+      }
+      expect(
+        GraphPathfinder(graph).isReachable(
+          ['a'],
+          {'d'},
+          constraintContext: context,
+        ),
+        isTrue,
+      );
+      final noDetour = constrained(
+        turns: {
+          ('ab', 'bd'): [restriction()]
+        },
+        detour: false,
+      );
+      expect(search(noDetour).path, isNull);
+      expect(
+        GraphPathfinder(noDetour).isReachable(
+          ['a'],
+          {'d'},
+          constraintContext: context,
+        ),
+        isFalse,
+      );
+      // Starting at b has no incoming movement to prohibit.
+      expect(
+        GraphPathfinder(noDetour)
+            .search(
+              seeds: [const PathSeed('b', 0)],
+              goals: [const PathGoal('d', 0)],
+              edgeCost: byLength,
+              constraintContext: context,
+            )
+            .path!
+            .cost,
+        1,
+      );
+    });
+
+    test('conditional edges and turns require the exact condition token', () {
+      for (final turn in [false, true]) {
+        final condition = restriction(condition: 'verified: exact condition');
+        final graph = constrained(
+          edges: turn
+              ? {}
+              : {
+                  'bd': [condition]
+                },
+          turns: turn
+              ? {
+                  ('ab', 'bd'): [condition]
+                }
+              : {},
+          detour: false,
+        );
+        expect(search(graph).path, isNull);
+        expect(
+            search(graph,
+                permissions: RoutingConstraintContext(
+                  selection: context.selection,
+                  satisfiedConditions: {'verified: exact condition '},
+                )).path,
+            isNull);
+        expect(
+            ids(search(graph,
+                permissions: RoutingConstraintContext(
+                  selection: context.selection,
+                  satisfiedConditions: {'verified: exact condition'},
+                ))),
+            ['ab', 'bd']);
+      }
+    });
+
+    test('missing or unregistered selection fails closed even at a goal', () {
+      final graph = constrained();
+      for (final permissions in [
+        null,
+        RoutingConstraintContext(
+            selection: const NetworkSelection('missing', 'selected')),
+        RoutingConstraintContext(
+            selection: const NetworkSelection('fleet', 'missing')),
+      ]) {
+        expect(
+          () => GraphPathfinder(graph).search(
+            seeds: [const PathSeed('a', 0)],
+            goals: [const PathGoal('a', 0)],
+            edgeCost: byLength,
+            constraintContext: permissions,
+          ),
+          throwsA(isA<RouteFailureException>().having(
+            (e) => e.reason,
+            'reason',
+            RouteFailureReason.invalidRequest,
+          )),
+        );
+        expect(
+          () => GraphPathfinder(graph).isReachable(
+            ['a'],
+            {'a'},
+            constraintContext: permissions,
+          ),
+          throwsA(isA<RouteFailureException>()),
+        );
+      }
+    });
+
+    test('seed and goal boundary turns retain viable alternatives', () {
+      final graph = constrained(turns: {
+        ('ab', 'bd'): [restriction()]
+      });
+      final result = GraphPathfinder(graph).search(
+        seeds: [
+          const PathSeed('b', 1, incomingEdgeId: 'ab'),
+          const PathSeed('b', 4, incomingEdgeId: 'cb'),
+        ],
+        goals: [
+          const PathGoal('b', 1, outgoingEdgeId: 'bd'),
+          const PathGoal('b', 10),
+        ],
+        edgeCost: byLength,
+        constraintContext: context,
+      ).path!;
+      expect(result.seedIndex, 1);
+      expect(result.goalIndex, 0);
+      expect(result.cost, 5);
+      expect(result.edges, isEmpty);
+      final alternateGoal = GraphPathfinder(graph).search(
+        seeds: [const PathSeed('b', 1, incomingEdgeId: 'ab')],
+        goals: [
+          const PathGoal('b', 1, outgoingEdgeId: 'bd'),
+          const PathGoal('b', 10),
+        ],
+        edgeCost: byLength,
+        constraintContext: context,
+      ).path!;
+      expect(alternateGoal.goalIndex, 1);
+      expect(alternateGoal.cost, 11);
+    });
+
+    test('blocked boundary edges cannot be used as seeds or goals', () {
+      for (final blocked in ['ab', 'bd']) {
+        final graph = constrained(edges: {
+          blocked: [restriction()]
+        });
+        final result = GraphPathfinder(graph).search(
+          seeds: [const PathSeed('b', 1, incomingEdgeId: 'ab')],
+          goals: [const PathGoal('b', 1, outgoingEdgeId: 'bd')],
+          edgeCost: byLength,
+          constraintContext: context,
+        );
+        expect(result.path, isNull);
+      }
+    });
+
+    test('zero-cost cycles terminate and equal-cost searches are deterministic',
+        () {
+      final graph = RoadGraph(
+        nodes: [node('a'), node('b'), node('c'), node('d')],
+        edges: [
+          edge('ab', 'a', 'b', 0),
+          edge('ba', 'b', 'a', 0),
+          edge('ac', 'a', 'c', 0),
+          edge('cb', 'c', 'b', 0),
+          edge('bd', 'b', 'd', 1),
+        ],
+        constraints: RoutingConstraints(
+          turns: {
+            ('ab', 'bd'): [restriction()]
+          },
+          validNetworks: {
+            'fleet': ['selected']
+          },
+        ),
+      );
+      for (var i = 0; i < 3; i++) {
+        final result = search(graph);
+        expect(ids(result), ['ac', 'cb', 'bd']);
+        expect(result.path!.cost, 1);
+      }
+    });
+  });
+
   test('direct single-edge route', () {
     final g = RoadGraph(
       nodes: [node('a'), node('b')],
@@ -117,26 +405,38 @@ void main() {
       nodes: [node('a'), node('b'), node('c')],
       edges: [edge('ab', 'a', 'b', 1), edge('bc', 'b', 'c', 1)],
     );
-    final result = GraphPathfinder(g)
-        .search(
-          seeds: [const PathSeed('a', 10), const PathSeed('b', 1)],
-          goals: [const PathGoal('c', 1), const PathGoal('b', 5)],
-          edgeCost: byLength,
-        )
-        .path!;
+    final result = GraphPathfinder(g).search(
+      seeds: [const PathSeed('a', 10), const PathSeed('b', 1)],
+      goals: [const PathGoal('c', 1), const PathGoal('b', 5)],
+      edgeCost: byLength,
+    ).path!;
     expect(result.seedIndex, 1);
     expect(result.goalIndex, 0);
     expect(result.cost, 3);
     expect([for (final e in result.edges) e.id], ['bc']);
   });
 
+  test('irrelevant expensive duplicate goals do not overflow path costs', () {
+    final graph = RoadGraph(
+      nodes: [node('a'), node('b')],
+      edges: [edge('ab', 'a', 'b', 1e308)],
+    );
+    final result = GraphPathfinder(graph).search(
+      seeds: [const PathSeed('a', 0)],
+      goals: [const PathGoal('b', 0), const PathGoal('b', 1e308)],
+      edgeCost: byLength,
+    );
+    expect(result.path!.cost, 1e308);
+    expect(result.path!.goalIndex, 0);
+  });
+
   test('equal-cost alternatives resolve deterministically by edge id', () {
     List<RoadEdge> diamond() => [
-      edge('a-z-d', 'a', 'z', 1),
-      edge('z-d', 'z', 'd', 1),
-      edge('a-m-d', 'a', 'm', 1),
-      edge('m-d', 'm', 'd', 1),
-    ];
+          edge('a-z-d', 'a', 'z', 1),
+          edge('z-d', 'z', 'd', 1),
+          edge('a-m-d', 'a', 'm', 1),
+          edge('m-d', 'm', 'd', 1),
+        ];
     for (final edges in [diamond(), diamond().reversed.toList()]) {
       final g = RoadGraph(
         nodes: [node('a'), node('m'), node('z'), node('d')],

@@ -3,6 +3,7 @@ import 'package:roads_map/features/navigation/application/routing/graph_pathfind
 import 'package:roads_map/features/navigation/application/routing/routing_engine.dart';
 import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_graph.dart';
+import 'package:roads_map/features/navigation/domain/routing/route_failure.dart';
 import 'package:roads_map/features/navigation/domain/routing/routing_constraints.dart';
 import 'package:roads_map/features/navigation/source/main_roads/exact_topology_road_graph_compiler.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_load_result.dart';
@@ -159,14 +160,8 @@ void main() {
     );
     expect(graph.canTraverseTurn(turn, network(2)), isTrue);
     expect(
-      () => RoutingEngine(graph, cellSizeDegrees: double.nan),
-      throwsA(
-        isA<ArgumentError>().having(
-          (error) => error.message.toString(),
-          'message',
-          contains('graph constraints'),
-        ),
-      ),
+      RoutingEngine(graph).graph,
+      same(graph),
     );
     expect(
       () => GraphPathfinder(graph).search(
@@ -174,7 +169,11 @@ void main() {
         goals: [],
         edgeCost: (_) => 1,
       ),
-      throwsStateError,
+      throwsA(isA<RouteFailureException>().having(
+        (error) => error.reason,
+        'reason',
+        RouteFailureReason.invalidRequest,
+      )),
     );
   });
 
