@@ -4,7 +4,7 @@ import '../../domain/routing/routing_policy.dart';
 /// A selected Main Roads Tandem Drive network, numbered 1 through 10.
 class TandemDriveNetwork {
   TandemDriveNetwork(this.number) {
-    if (number < 1 || number > 10) {
+    if (!isValidTandemDriveNetworkNumber(number)) {
       throw RangeError.range(number, 1, 10, 'number');
     }
   }
@@ -12,11 +12,20 @@ class TandemDriveNetwork {
   final int number;
 }
 
+bool isValidTandemDriveNetworkNumber(int number) => number >= 1 && number <= 10;
+
+bool tandemDriveMaxNetworkAllows(int network, int maxNetwork) =>
+    isValidTandemDriveNetworkNumber(network) &&
+    isValidTandemDriveNetworkNumber(maxNetwork) &&
+    network <= maxNetwork;
+
 /// An inclusive, contiguous range of Tandem Drive networks.
 class TandemDriveNetworkInterval {
   TandemDriveNetworkInterval.fromNetworks(Iterable<int> networks) {
     final values = networks.toSet().toList()..sort();
-    if (values.isEmpty || values.first < 1 || values.last > 10) {
+    if (values.isEmpty ||
+        !isValidTandemDriveNetworkNumber(values.first) ||
+        !isValidTandemDriveNetworkNumber(values.last)) {
       throw ArgumentError('Networks must be non-empty and in the range 1..10');
     }
     if (values.length != values.last - values.first + 1) {
@@ -43,9 +52,7 @@ class TandemDriveRoutingPolicy extends RoutingPolicy {
   bool canTraverse(RoadEdge edge, TraversalContext context) {
     final maxNetwork = edge.mainRoadsSource?.provenance.maxNetwork;
     return maxNetwork != null &&
-        maxNetwork >= 1 &&
-        maxNetwork <= 10 &&
-        network.number <= maxNetwork;
+        tandemDriveMaxNetworkAllows(network.number, maxNetwork);
   }
 
   @override

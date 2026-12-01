@@ -1,5 +1,6 @@
 import 'road_edge.dart';
 import 'road_node.dart';
+import 'routing/routing_constraints.dart';
 
 /// An immutable directed graph of [RoadNode]s and [RoadEdge]s.
 ///
@@ -16,6 +17,8 @@ class RoadGraph {
   factory RoadGraph({
     required Iterable<RoadNode> nodes,
     required Iterable<RoadEdge> edges,
+    RoutingConstraints? constraints,
+    Object? sourceSnapshot,
   }) {
     final nodesById = <String, RoadNode>{};
     for (final node in nodes) {
@@ -61,6 +64,21 @@ class RoadGraph {
       outgoing.putIfAbsent(edge.fromNodeId, () => []).add(edge);
     }
 
+    final graphConstraints = constraints ?? RoutingConstraints();
+    for (final edgeId in graphConstraints.edges.keys) {
+      if (!edgesById.containsKey(edgeId)) {
+        throw ArgumentError('Constraint references missing edge: $edgeId');
+      }
+    }
+    for (final turn in graphConstraints.turns.keys) {
+      final incoming = edgesById[turn.$1];
+      final outgoingEdge = edgesById[turn.$2];
+      if (incoming == null ||
+          outgoingEdge == null ||
+          incoming.toNodeId != outgoingEdge.fromNodeId) {
+        throw ArgumentError('Constraint references invalid turn: $turn');
+      }
+    }
     return RoadGraph._(
       Map.unmodifiable(nodesById),
       Map.unmodifiable(edgesById),
@@ -68,14 +86,26 @@ class RoadGraph {
         for (final entry in outgoing.entries)
           entry.key: List<RoadEdge>.unmodifiable(entry.value),
       }),
+      graphConstraints,
+      sourceSnapshot,
     );
   }
 
-  const RoadGraph._(this._nodesById, this._edgesById, this._outgoingByNodeId);
+  const RoadGraph._(
+    this._nodesById,
+    this._edgesById,
+    this._outgoingByNodeId,
+    this.constraints,
+    this.sourceSnapshot,
+  );
 
   final Map<String, RoadNode> _nodesById;
   final Map<String, RoadEdge> _edgesById;
   final Map<String, List<RoadEdge>> _outgoingByNodeId;
+  final RoutingConstraints constraints;
+
+  /// Opaque identity of the source snapshot used by a source-specific compiler.
+  final Object? sourceSnapshot;
 
   Iterable<RoadNode> get nodes => _nodesById.values;
   Iterable<RoadEdge> get edges => _edgesById.values;
@@ -85,6 +115,37 @@ class RoadGraph {
 
   /// The edge with [id], or null if there is none.
   RoadEdge? edgeById(String id) => _edgesById[id];
+
+  /// Evaluates a graph edge against the attached, source-neutral constraints.
+  bool canTraverseEdge(
+    String edgeId,
+    NetworkSelection selection, {
+    Set<String> satisfiedConditions = const {},
+  }) =>
+      _edgesById.containsKey(edgeId) &&
+      constraints.canTraverseEdge(
+        edgeId,
+        selection,
+        satisfiedConditions: satisfiedConditions,
+      );
+
+  /// Evaluates a connected directed movement, without performing pathfinding.
+  bool canTraverseTurn(
+    GraphTurn turn,
+    NetworkSelection selection, {
+    Set<String> satisfiedConditions = const {},
+  }) {
+    final incoming = _edgesById[turn.$1];
+    final outgoing = _edgesById[turn.$2];
+    return incoming != null &&
+        outgoing != null &&
+        incoming.toNodeId == outgoing.fromNodeId &&
+        constraints.canTraverseTurn(
+          turn,
+          selection,
+          satisfiedConditions: satisfiedConditions,
+        );
+  }
 
   /// Edges that can be travelled away from [nodeId], in insertion order.
   /// Empty for a dead-end or unknown node.

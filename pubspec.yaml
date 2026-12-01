@@ -34,26 +34,26 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.6
-  maplibre_gl: ^0.22.0
+  cupertino_icons: ^2.0.0
+  maplibre_gl: ^0.28.1
   flutter_google_places_hoc081098: ^2.0.0
   hive_ce:  ^2.1.0
   hive_ce_flutter: ^2.1.0
   provider: 
-  forui: ^0.12.0
+  forui: ^0.28.0
   material_color_utilities: 
   path_provider: ^2.1.5
   gif: ^2.3.0
   dio: ^5.7.0
   flutter_riverpod: ^2.6.1  
   riverpod_annotation: ^2.6.1
-  equatable: ^2.0.7
+  equatable: ^3.0.0
   freezed_annotation: ^3.0.0
   json_annotation: ^4.9.0
   material_design_icons_flutter: ^7.0.7296
   flutter_hooks: ^0.21.2
   hooks_riverpod: ^2.6.1
-  google_fonts: ^6.2.1
+  google_fonts: ^9.0.0
   flutter_decorated_container: ^1.0.0
   flutter_sliding_box: ^1.1.5  
   auto_size_text: ^3.0.0

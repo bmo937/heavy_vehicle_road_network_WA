@@ -11,7 +11,7 @@ class MapControllerManager {
   MapLibreMapController? _mapController;
   bool styleIsLoaded = false;
   double currentZoomLevel = 0;
-  Function(dynamic, Point<double>, LatLng, String)? _featureTapListener;
+  OnFeatureInteractionCallback? _featureTapListener;
   final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
 
   // Getters
@@ -24,7 +24,7 @@ class MapControllerManager {
   Future<void> onMapCreated(
       MapLibreMapController controller,
       WidgetRef ref,
-      Function(dynamic, Point<double>, LatLng, String)
+      void Function(dynamic, Point<double>, LatLng, String)
           onFeatureInteraction) async {
     debugPrint('\nMapControllerManager: onMapCreated called');
     _detachFeatureTapListener();
@@ -36,9 +36,14 @@ class MapControllerManager {
     // Reset style loaded state when map is recreated (e.g., due to theme change)
     styleIsLoaded = false;
 
-    // Add feature tap handler
-    _featureTapListener = onFeatureInteraction;
-    controller.onFeatureTapped.add(onFeatureInteraction);
+    // Adapt MapLibre's callback to the application's id-first handler.
+    void listener(Point<double> point, LatLng coordinates, String id,
+        String layerId, Annotation? annotation) {
+      onFeatureInteraction(id, point, coordinates, layerId);
+    }
+
+    _featureTapListener = listener;
+    controller.onFeatureTapped.add(listener);
     debugPrint('Added feature tap handler');
 
     // Move to initial position

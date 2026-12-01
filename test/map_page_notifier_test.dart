@@ -5,13 +5,59 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:roads_map/providers/map_controller_manager.dart';
 import 'package:roads_map/providers/map_page_notifier.riverpod.dart';
 import 'package:roads_map/providers/map_provider_state.dart';
 
 MapPageNotifier _notifier(MapInitialSettingsLoader loader) =>
     MapPageNotifier(loader);
 
+class _FakeMapController extends Fake implements MapLibreMapController {
+  @override
+  final onFeatureTapped = <OnFeatureInteractionCallback>[];
+
+  @override
+  Future<bool?> moveCamera(CameraUpdate cameraUpdate) async => true;
+}
+
 void main() {
+  testWidgets('feature taps preserve argument order and listener lifecycle',
+      (tester) async {
+    late WidgetRef ref;
+    await tester.pumpWidget(ProviderScope(
+      child: Consumer(builder: (_, r, __) {
+        ref = r;
+        return const SizedBox();
+      }),
+    ));
+    final manager = MapControllerManager();
+    addTearDown(manager.dispose);
+    final first = _FakeMapController();
+    final second = _FakeMapController();
+    final taps = <List<Object?>>[];
+    void onTap(
+        dynamic id, Point<double> point, LatLng coordinates, String layerId) {
+      taps.add([id, point, coordinates, layerId]);
+    }
+
+    await manager.onMapCreated(first, ref, onTap);
+    expect(first.onFeatureTapped, hasLength(1));
+    const point = Point(12.0, 34.0);
+    const coordinates = LatLng(-31.95, 115.86);
+    first.onFeatureTapped.single(point, coordinates, 'road-42', 'roads', null);
+    expect(taps, [
+      ['road-42', point, coordinates, 'roads'],
+    ]);
+
+    await manager.onMapCreated(second, ref, onTap);
+    expect(first.onFeatureTapped, isEmpty);
+    expect(second.onFeatureTapped, hasLength(1));
+    await manager.onMapCreated(second, ref, onTap);
+    expect(second.onFeatureTapped, hasLength(1));
+    manager.dispose();
+    expect(second.onFeatureTapped, isEmpty);
+  });
+
   test('starts initialising and does no work until initialize()', () {
     var calls = 0;
     final n = _notifier(() async {

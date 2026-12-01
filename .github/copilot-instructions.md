@@ -5,6 +5,9 @@
   and add or update tests for behavioral changes.
 - Use the skills in `.github/skills/` for Flutter/Dart development, Main Roads
   data, Tandem Drive networks, and routing architecture when applicable.
+- Use the current stable Flutter SDK and its bundled Dart SDK, satisfying
+  `pubspec.yaml` and the committed `pubspec.lock`. Keep the lockfile unchanged
+  for infrastructure-only work; do not downgrade dependencies to fit an older SDK.
 - The Copilot setup-steps workflow prepares GitHub Actions-based coding-agent
   sessions after it is present on the default branch. Other environments,
   including cloud sandboxes, may not execute repository setup steps. Verify

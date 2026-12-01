@@ -1,5 +1,6 @@
 import '../../domain/source_coordinate.dart';
 import 'main_roads_network_load_result.dart';
+import 'tandem_drive_constraint_layers.dart';
 import 'tandem_drive_network.dart';
 
 /// A complete GeoJSON layer for one network and one constraint kind.
@@ -67,12 +68,15 @@ class TandemDriveIntersectionRestriction {
 class TandemDriveConstraints {
   TandemDriveConstraints._(
       Iterable<TandemDriveBridge> bridges,
-      Iterable<TandemDriveIntersectionRestriction> restrictions)
+      Iterable<TandemDriveIntersectionRestriction> restrictions,
+      Iterable<MainRoadsNetworkSourceContract> sourceContracts)
       : bridges = List.unmodifiable(bridges),
-        intersectionRestrictions = List.unmodifiable(restrictions);
+        intersectionRestrictions = List.unmodifiable(restrictions),
+        sourceContracts = List.unmodifiable(sourceContracts);
 
   final List<TandemDriveBridge> bridges;
   final List<TandemDriveIntersectionRestriction> intersectionRestrictions;
+  final List<MainRoadsNetworkSourceContract> sourceContracts;
 }
 
 /// Compiles complete network 1–10 snapshots without interpreting conditions.
@@ -144,6 +148,10 @@ class TandemDriveConstraintCompiler {
           group.interval, group.sources,
         );
       }),
+      [
+        for (final batch in bridgeBatches) batch.sourceContract,
+        for (final batch in intersectionBatches) batch.sourceContract,
+      ],
     );
   }
 }
@@ -162,6 +170,19 @@ Iterable<_Record> _records(
   }
   for (var network = 1; network <= 10; network++) {
     final batch = byNetwork[network]!;
+    final layers = tandemDriveConstraintLayerPairs[network - 1];
+    final expectedLayerId =
+        kind == 'bridge' ? layers.bridge : layers.intersection;
+    final expectedLayerName = tandemDriveConstraintLayerName(
+      network,
+      intersection: kind == 'intersection',
+    );
+    if (batch.sourceContract.layerId != expectedLayerId ||
+        batch.sourceContract.layerName != expectedLayerName) {
+      throw FormatException(
+        'Conflicting $kind layer for network $network',
+      );
+    }
     final collection = batch.featureCollection;
     if (collection['type'] != 'FeatureCollection' ||
         collection['features'] is! List) {

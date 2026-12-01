@@ -1,43 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roads_map/features/navigation/source/main_roads/exact_topology_road_graph_compiler.dart';
-import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_segment.dart';
-
-SourceCoordinate c(double longitude, double latitude) =>
-    SourceCoordinate(longitude: longitude, latitude: latitude);
-
-MainRoadsNetworkSegment segment(
-  String id,
-  List<List<SourceCoordinate>> parts,
-) =>
-    MainRoadsNetworkSegment(
-      globalId: id,
-      objectId: null,
-      road: 'ROAD-$id',
-      roadName: null,
-      routeNeId: id.hashCode,
-      startSlk: 0,
-      endSlk: 1,
-      startTrueDist: 0,
-      endTrueDist: 1,
-      networkType: null,
-      networkCategory: null,
-      maxNetwork: 1,
-      parts: parts,
-    );
-
-bool hasPath(dynamic graph, String start, String target) {
-  final pending = <String>[start];
-  final visited = <String>{};
-  while (pending.isNotEmpty) {
-    final current = pending.removeLast();
-    if (current == target) return true;
-    if (!visited.add(current)) continue;
-    for (final edge in graph.outgoingEdges(current)) {
-      pending.add(edge.toNodeId);
-    }
-  }
-  return false;
-}
+import 'tandem_drive_test_support.dart';
 
 void main() {
   const compiler = ExactTopologyRoadGraphCompiler();

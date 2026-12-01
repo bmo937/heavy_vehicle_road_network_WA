@@ -4,6 +4,7 @@ import '../../domain/road_edge.dart';
 import '../../domain/road_graph.dart';
 import '../../domain/road_node.dart';
 import 'main_roads_edge_builder.dart';
+import 'main_roads_network_load_result.dart';
 import 'main_roads_network_segment.dart';
 
 typedef _CoordinateKey = (double longitude, double latitude);
@@ -19,7 +20,23 @@ typedef _CoordinateKey = (double longitude, double latitude);
 class ExactTopologyRoadGraphCompiler {
   const ExactTopologyRoadGraphCompiler();
 
-  RoadGraph compile(Iterable<MainRoadsNetworkSegment> source) {
+  static final _compiledSnapshots = Expando<MainRoadsNetworkLoadResult>();
+
+  /// Whether this exact graph was compiled from this exact load result.
+  static bool compiledFrom(
+    RoadGraph graph,
+    MainRoadsNetworkLoadResult loadResult,
+  ) =>
+      identical(_compiledSnapshots[graph], loadResult);
+
+  RoadGraph compile(
+    Iterable<MainRoadsNetworkSegment> source, {
+    MainRoadsNetworkLoadResult? roadLoadResult,
+  }) {
+    if (roadLoadResult != null && !identical(source, roadLoadResult.segments)) {
+      throw ArgumentError(
+          'Road segments do not match the supplied load result');
+    }
     final segments = List<MainRoadsNetworkSegment>.unmodifiable(source);
     final firstFeatureByCoordinate = <_CoordinateKey, int>{};
     final sharedAcrossFeatures = <_CoordinateKey>{};
@@ -123,7 +140,15 @@ class ExactTopologyRoadGraphCompiler {
 
     final nodes = nodesById.values.toList()
       ..sort((a, b) => a.id.compareTo(b.id));
-    return RoadGraph(nodes: nodes, edges: edges);
+    final graph = RoadGraph(
+      nodes: nodes,
+      edges: edges,
+      sourceSnapshot: roadLoadResult,
+    );
+    if (roadLoadResult != null) {
+      _compiledSnapshots[graph] = roadLoadResult;
+    }
+    return graph;
   }
 }
 
