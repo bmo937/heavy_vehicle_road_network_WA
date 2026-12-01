@@ -114,12 +114,15 @@ class TandemDriveGraphConstraints {
       throw ArgumentError(
           'Tandem Drive requires the registered layer-78 road source');
     }
-    final expectedGraph = const ExactTopologyRoadGraphCompiler().compile(
-      suppliedLoadResult.segments,
-      roadLoadResult: suppliedLoadResult,
-    );
-    if (!_sameGraphTopology(graph, expectedGraph)) {
-      throw ArgumentError('Graph does not match the supplied road snapshot');
+    if (!ExactTopologyRoadGraphCompiler.compiledFrom(
+        graph, suppliedLoadResult)) {
+      final expectedGraph = const ExactTopologyRoadGraphCompiler().compile(
+        suppliedLoadResult.segments,
+        roadLoadResult: suppliedLoadResult,
+      );
+      if (!_sameGraphTopology(graph, expectedGraph)) {
+        throw ArgumentError('Graph does not match the supplied road snapshot');
+      }
     }
   }
 

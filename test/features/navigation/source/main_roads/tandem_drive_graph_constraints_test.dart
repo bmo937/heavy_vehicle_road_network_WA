@@ -13,6 +13,25 @@ import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_gra
 
 import 'tandem_drive_test_support.dart' as fixtures;
 
+class CountingRoadLoadResult extends MainRoadsNetworkLoadResult {
+  CountingRoadLoadResult(MainRoadsNetworkLoadResult source)
+      : super(
+          segments: source.segments,
+          pageCount: source.pageCount,
+          expectedFeatureCount: source.expectedFeatureCount,
+          retrievedFeatureCount: source.retrievedFeatureCount,
+          sourceContract: source.sourceContract,
+        );
+
+  int segmentReads = 0;
+
+  @override
+  List<MainRoadsNetworkSegment> get segments {
+    segmentReads++;
+    return super.segments;
+  }
+}
+
 void main() {
   const compiler = ExactTopologyRoadGraphCompiler();
   MainRoadsNetworkSegment withMax(MainRoadsNetworkSegment s, int max) =>
@@ -70,11 +89,7 @@ void main() {
     TandemDriveGraphConstraints bindings, {
     MainRoadsNetworkLoadResult? snapshot,
   }) =>
-      compiler.compile(
-        (snapshot ?? roadSnapshot).segments,
-        constraints: bindings,
-        roadLoadResult: snapshot ?? roadSnapshot,
-      );
+      compileLoadResult(snapshot ?? roadSnapshot, constraints: bindings).graph;
 
   test('road membership and Network 1 exclusions are independent', () {
     final exclusionEvidence = Object();
@@ -320,10 +335,6 @@ void main() {
       throwsArgumentError,
     );
     expect(
-      () => compiler.compile(roadSnapshot.segments, constraints: bindings()),
-      throwsArgumentError,
-    );
-    expect(
       () => compileBound(
         bindings(
           movements: {
@@ -373,10 +384,6 @@ void main() {
     final result = compileLoadResult(roadSnapshot, constraints: binding);
     expect(result.graph.canTraverseEdge(a, network(1)), isFalse);
     expect(result.graph.canTraverseEdge(b, network(1)), isTrue);
-    expect(
-      () => compiler.compile(roadSnapshot.segments, constraints: binding),
-      throwsArgumentError,
-    );
     final staleSnapshot = fixtures.roadLoadResult([
       withMax(
         fixtures.segment('a', [
@@ -442,6 +449,39 @@ void main() {
       () => binding.attach(staleGraph, roadLoadResult: staleSnapshot),
       throwsArgumentError,
     );
+  });
+
+  test('compiler-created graphs avoid redundant topology compilation', () {
+    final snapshot = CountingRoadLoadResult(roadSnapshot);
+    final binding =
+        bind(constraints: fixtures.compile({}, {}), snapshot: snapshot);
+    final graph = compileLoadResult(snapshot, constraints: binding).graph;
+    expect(snapshot.segmentReads, 3);
+    expect(graph.canTraverseEdge(a, network(2)), isTrue);
+
+    final compiled = compileLoadResult(snapshot).graph;
+    snapshot.segmentReads = 0;
+    expect(
+      binding
+          .attach(compiled, roadLoadResult: snapshot)
+          .canTraverseEdge(a, network(2)),
+      isTrue,
+    );
+    expect(snapshot.segmentReads, 0);
+
+    final external = RoadGraph(
+      nodes: compiled.nodes,
+      edges: compiled.edges,
+      sourceSnapshot: snapshot,
+    );
+    snapshot.segmentReads = 0;
+    expect(
+      binding
+          .attach(external, roadLoadResult: snapshot)
+          .canTraverseEdge(a, network(2)),
+      isTrue,
+    );
+    expect(snapshot.segmentReads, 2);
   });
 
   test('rejects unknown exclusions, invalid MAX_NETWORK and missing provenance',

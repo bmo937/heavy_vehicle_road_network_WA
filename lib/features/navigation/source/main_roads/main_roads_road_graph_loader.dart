@@ -34,12 +34,12 @@ MainRoadsRoadGraphResult compileLoadResult(
   if (constraints != null && !constraints.matchesRoadLoadResult(loadResult)) {
     throw ArgumentError('Conflicting road load result');
   }
+  final graph = compiler.compile(
+    loadResult.segments,
+    roadLoadResult: loadResult,
+  );
   return MainRoadsRoadGraphResult(
-    graph: compiler.compile(
-      loadResult.segments,
-      constraints: constraints,
-      roadLoadResult: loadResult,
-    ),
+    graph: constraints?.attach(graph, roadLoadResult: loadResult) ?? graph,
     sourceContract: loadResult.sourceContract,
     pageCount: loadResult.pageCount,
     sourceFeatureCount: loadResult.segments.length,
