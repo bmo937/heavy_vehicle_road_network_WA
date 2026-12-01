@@ -82,8 +82,9 @@ class _Transport {
   ResponseBody call(RequestOptions options) {
     final path = options.uri.path;
     final match = RegExp(r'/MapServer/(\d+)(?:/query)?$').firstMatch(path);
-    if (match == null)
+    if (match == null) {
       return _json({'error': 'unexpected path'}, statusCode: 404);
+    }
     final layerId = int.parse(match.group(1)!);
     if (layerId == failedLayer) return _json({}, statusCode: 503);
 
