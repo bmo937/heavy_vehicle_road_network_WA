@@ -81,35 +81,39 @@ generalize Network 1's special exclusion-road semantics. The search never
 reads Main Roads attributes. `MainRoadsRoadGraphResult.createRoutingEngine()`
 keeps the `MainRoadsNetworkSourceContract` on results.
 
-`TandemDriveConstraintCompiler` compiles bridge and intersection point GeoJSON
-into immutable constraints. Supply one complete `TandemDriveConstraintBatch`
-per network 1–10 for each kind, including empty layers, with the retrieval
-source contract; the caller must ensure the snapshots are complete and
-consistent. The compiler requires matching service/CRS/transformation
-contracts, groups bridges by `STR_NO` and restrictions by `NO_NODE_ID` and
-exact raw `CONDITION`, and rejects conflicting records or gaps in network
-membership. Each constraint retains its inclusive applicability interval,
-location, raw condition and immutable original features with layer provenance.
-Conditions are not parsed, and neither bridge traversal nor turn restrictions
-are enforced by the routing policy yet.
+`MainRoadsTandemDriveConstraintLoader` retrieves the authoritative bridge and
+intersection layers for Tandem Drive Networks 1–10 from the configured Main
+Roads service. It uses `MainRoadsNetworkLoader`'s stable-OBJECTID, pagination,
+and CRS checks and creates one complete `TandemDriveConstraintBatch` per
+network and kind, including successfully retrieved empty layers. It returns
+immutable compiled constraints and the source contract for every retrieved
+layer. Retrieval failures never become empty batches.
+
+`TandemDriveConstraintCompiler` groups bridges by `STR_NO` and restrictions by
+`NO_NODE_ID` and exact raw `CONDITION`. It rejects conflicting service/CRS/
+transformation contracts, malformed or conflicting records, and gaps in
+network membership. Each constraint retains its inclusive applicability
+interval, location, raw condition and immutable original features with layer
+provenance. Conditions are not parsed, and neither bridge traversal nor turn
+restrictions are enforced by the routing policy yet.
 
 ### Known limitation: mixed-revision retrieval
 
-Layer 78 is retrieved with multiple paginated requests. The loader validates the
-service-reported feature count, initial/final OBJECTID stability, retrieved
-OBJECTIDs, pagination completeness, and source CRS before and after retrieval.
-The public Main Roads ArcGIS service does not expose a reliable dataset
-revision/snapshot identifier, so the loader cannot prove every page came from
-the same revision. If Main Roads changes geometry or topology-relevant
-attributes during a multi-page retrieval without changing the affected OBJECTIDs
-or total feature count, a load could mix revisions, giving inconsistent mapping
-or exact-topology output.
+Layer 78 and each Tandem Drive constraint layer are retrieved with one or more
+paginated requests. The loaders validate service-reported feature counts,
+initial/final OBJECTID stability, retrieved OBJECTIDs, pagination completeness,
+and source CRS before and after each layer retrieval. The public Main Roads
+ArcGIS service does not expose a reliable dataset revision/snapshot identifier,
+so a loader cannot prove every page—or all 20 constraint layers—came from the
+same revision. If Main Roads changes source data during retrieval without
+changing the affected OBJECTIDs or total feature count, a result could combine
+revisions.
 
-Accepted as a non-blocking residual risk. If suspected, refresh the network
-after the Main Roads update has completed to replace the load. Revisit if
-inconsistent topology is observed in production, Main Roads changes its update
-behaviour, a reliable revision/snapshot mechanism becomes available, or mixed
-retrievals prove frequent enough to justify stronger verification.
+Accepted as a non-blocking residual risk. If suspected, reload the affected
+dataset after the Main Roads update has completed. Revisit if inconsistent
+topology or constraints are observed in production, Main Roads changes its
+update behaviour, a reliable revision/snapshot mechanism becomes available, or
+mixed retrievals prove frequent enough to justify stronger verification.
 
 ## Requirements
 

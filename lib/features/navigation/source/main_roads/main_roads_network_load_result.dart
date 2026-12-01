@@ -1,5 +1,23 @@
 import 'main_roads_network_segment.dart';
 
+/// A complete GeoJSON FeatureCollection and the contract it was retrieved
+/// under.
+class MainRoadsFeatureCollectionLoadResult {
+  MainRoadsFeatureCollectionLoadResult({
+    required Map<String, dynamic> featureCollection,
+    required this.pageCount,
+    required this.expectedFeatureCount,
+    required this.retrievedFeatureCount,
+    required this.sourceContract,
+  }) : featureCollection = Map.unmodifiable(featureCollection);
+
+  final Map<String, dynamic> featureCollection;
+  final int pageCount;
+  final int expectedFeatureCount;
+  final int retrievedFeatureCount;
+  final MainRoadsNetworkSourceContract sourceContract;
+}
+
 /// CRS and source details for one complete Main Roads layer retrieval.
 class MainRoadsNetworkSourceContract {
   const MainRoadsNetworkSourceContract({
