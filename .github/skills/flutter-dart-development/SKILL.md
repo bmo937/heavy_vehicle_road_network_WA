@@ -9,10 +9,10 @@ description: Develop, review, format, analyze, and test Flutter or Dart changes 
   and add or update tests for behavioral changes.
 - Resolve dependencies with `flutter pub get`. For implementation tasks, format
   changed Dart files. Check formatting without modifying files using
-  `dart format --output=none --set-exit-if-changed lib test` (the CI scope);
-  include other affected Dart paths as appropriate. Keep reviews read-only.
+  `dart format --output=none --set-exit-if-changed .`. Keep reviews read-only.
 - Run `flutter analyze`, targeted `flutter test <path>` tests, then `flutter test`
-  for the full suite. Investigate failures rather than weakening tests or
-  validation; report any checks that could not be run.
+  for the full suite using the real Flutter toolchain, not a temporary pure-Dart
+  harness when Flutter is available. Investigate and report exact failures and
+  any checks that could not be run rather than weakening tests or validation.
 - Review the final diff for unintended changes. See `README.md` and
   `.github/workflows/flutter-ci.yml` for repository development and CI commands.
