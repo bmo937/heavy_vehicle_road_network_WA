@@ -76,6 +76,9 @@ class GraphPathfinder {
     double Function(RoadNode node)? heuristic,
     double upperBound = double.infinity,
   }) {
+    if (!graph.constraints.isEmpty) {
+      throw StateError('Pathfinding does not yet support graph constraints');
+    }
     final goalAt = <String, (int, double)>{};
     for (var i = 0; i < goals.length; i++) {
       _validateFiniteNonNegative(goals[i].cost, 'goal cost');

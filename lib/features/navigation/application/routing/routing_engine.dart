@@ -29,19 +29,31 @@ import 'route_anchors.dart';
 /// Failures are thrown as [RouteFailureException]; a successful result is
 /// never empty.
 class RoutingEngine {
-  RoutingEngine(
-    this.graph, {
-    this.provenance,
+  factory RoutingEngine(
+    RoadGraph graph, {
+    RoadGraphProvenance? provenance,
     RoadSpatialIndex? spatialIndex,
     double cellSizeDegrees = RoadSpatialIndex.defaultCellSizeDegrees,
-  }) : spatialIndex =
-           spatialIndex ??
-           RoadSpatialIndex(graph, cellSizeDegrees: cellSizeDegrees),
-       _pathfinder = GraphPathfinder(graph) {
+  }) {
+    if (!graph.constraints.isEmpty) {
+      throw ArgumentError('Routing does not yet support graph constraints');
+    }
     if (spatialIndex != null && !identical(spatialIndex.graph, graph)) {
       throw ArgumentError('spatialIndex was built for a different graph');
     }
+    return RoutingEngine._(
+      graph,
+      provenance: provenance,
+      spatialIndex: spatialIndex ??
+          RoadSpatialIndex(graph, cellSizeDegrees: cellSizeDegrees),
+    );
   }
+
+  RoutingEngine._(
+    this.graph, {
+    this.provenance,
+    required this.spatialIndex,
+  }) : _pathfinder = GraphPathfinder(graph);
 
   final RoadGraph graph;
   final RoadGraphProvenance? provenance;
@@ -75,13 +87,14 @@ class RoutingEngine {
       int nodes = 0,
       int edges = 0,
       bool heuristic = false,
-    }) => RoutingDiagnostics(
-      startSnap: startSnap,
-      destinationSnap: destinationSnap,
-      nodesExpanded: nodes,
-      edgesConsidered: edges,
-      heuristicEnabled: heuristic,
-    );
+    }) =>
+        RoutingDiagnostics(
+          startSnap: startSnap,
+          destinationSnap: destinationSnap,
+          nodesExpanded: nodes,
+          edgesConsidered: edges,
+          heuristicEnabled: heuristic,
+        );
 
     _requireMatch(startAttempt, RouteEndpoint.start, request, diagnostics());
     _requireMatch(
@@ -159,14 +172,14 @@ class RoutingEngine {
         edgeCost: (edge) => _fullEdgeCost(edge, request),
         heuristic: useHeuristic
             ? (node) =>
-                  scale *
-                  haversineMetres(
-                    SourceCoordinate(
-                      latitude: node.latitude,
-                      longitude: node.longitude,
-                    ),
-                    destination.coordinate,
-                  )
+                scale *
+                haversineMetres(
+                  SourceCoordinate(
+                    latitude: node.latitude,
+                    longitude: node.longitude,
+                  ),
+                  destination.coordinate,
+                )
             : null,
         upperBound: directCost ?? double.infinity,
       );
@@ -231,8 +244,7 @@ class RoutingEngine {
       );
       totalCost = directCost;
     } else {
-      final structurallyReachable =
-          anchors.direct.isNotEmpty ||
+      final structurallyReachable = anchors.direct.isNotEmpty ||
           _pathfinder.isReachable(
             [
               if (anchors.startNodeId != null) anchors.startNodeId!,
@@ -376,14 +388,14 @@ class RoutingEngine {
   }
 
   double? _fullEdgeCost(RoadEdge edge, RouteRequest request) => _policyCost(
-    edge,
-    TraversalContext(
-      request: request,
-      kind: TraversalKind.fullEdge,
-      traversedMetres: edge.lengthMetres,
-    ),
-    request.policy,
-  );
+        edge,
+        TraversalContext(
+          request: request,
+          kind: TraversalKind.fullEdge,
+          traversedMetres: edge.lengthMetres,
+        ),
+        request.policy,
+      );
 
   double? _policyCost(
     RoadEdge edge,
