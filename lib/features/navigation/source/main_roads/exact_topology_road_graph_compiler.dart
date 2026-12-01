@@ -5,6 +5,7 @@ import '../../domain/road_graph.dart';
 import '../../domain/road_node.dart';
 import 'main_roads_edge_builder.dart';
 import 'main_roads_network_segment.dart';
+import 'tandem_drive_graph_constraints.dart';
 
 typedef _CoordinateKey = (double longitude, double latitude);
 
@@ -19,7 +20,10 @@ typedef _CoordinateKey = (double longitude, double latitude);
 class ExactTopologyRoadGraphCompiler {
   const ExactTopologyRoadGraphCompiler();
 
-  RoadGraph compile(Iterable<MainRoadsNetworkSegment> source) {
+  RoadGraph compile(
+    Iterable<MainRoadsNetworkSegment> source, {
+    TandemDriveGraphConstraints? constraints,
+  }) {
     final segments = List<MainRoadsNetworkSegment>.unmodifiable(source);
     final firstFeatureByCoordinate = <_CoordinateKey, int>{};
     final sharedAcrossFeatures = <_CoordinateKey>{};
@@ -123,7 +127,8 @@ class ExactTopologyRoadGraphCompiler {
 
     final nodes = nodesById.values.toList()
       ..sort((a, b) => a.id.compareTo(b.id));
-    return RoadGraph(nodes: nodes, edges: edges);
+    final graph = RoadGraph(nodes: nodes, edges: edges);
+    return constraints?.attach(graph) ?? graph;
   }
 }
 
