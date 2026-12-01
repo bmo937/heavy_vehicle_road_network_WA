@@ -171,15 +171,31 @@ void main() {
             ('ab', 'bc'): [restriction()]
           };
           expect(
-            () => route(constrained(turns: blocked), start, destination,
-                constraintContext: context),
-            throwsA(isA<RouteFailureException>()),
+            failure(() => route(constrained(turns: blocked), start, destination,
+                constraintContext: context)).reason,
+            RouteFailureReason.disconnected,
           );
           final result = route(
               constrained(turns: blocked, detour: true), start, destination,
               constraintContext: context);
           expect(result.edges.map((e) => e.id), ['ab', 'bd', 'db', 'bc']);
           expect(result.cost, closeTo(result.distanceMetres, 1e-6));
+        }
+      }
+    });
+
+    test('policy-blocked boundary detours remain structurally reachable', () {
+      final graph = constrained(turns: {
+        ('ab', 'bc'): [restriction()]
+      }, detour: true);
+      for (final start in [east(0), east(0.5)]) {
+        for (final destination in [east(1.5), east(2)]) {
+          expect(
+            failure(() => route(graph, start, destination,
+                policy: const _RejectEdges({'bd'}),
+                constraintContext: context)).reason,
+            RouteFailureReason.noTraversablePath,
+          );
         }
       }
     });

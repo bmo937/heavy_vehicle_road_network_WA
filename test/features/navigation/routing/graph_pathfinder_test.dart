@@ -283,7 +283,56 @@ void main() {
           constraintContext: context,
         );
         expect(result.path, isNull);
+        expect(
+          GraphPathfinder(graph).areAnchorsReachable(
+            seeds: [const PathSeed('b', 0, incomingEdgeId: 'ab')],
+            goals: [const PathGoal('b', 0, outgoingEdgeId: 'bd')],
+            constraintContext: context,
+          ),
+          isFalse,
+        );
       }
+    });
+
+    test('reachability preserves boundary turns and viable alternatives', () {
+      final graph = constrained(turns: {
+        ('ab', 'bd'): [restriction(condition: 'permit')]
+      });
+      final pathfinder = GraphPathfinder(graph);
+      bool reachable(List<PathSeed> seeds, List<PathGoal> goals,
+              [RoutingConstraintContext? permissions]) =>
+          pathfinder.areAnchorsReachable(
+            seeds: seeds,
+            goals: goals,
+            constraintContext: permissions ?? context,
+          );
+      const ab = PathSeed('b', 0, incomingEdgeId: 'ab');
+      const cb = PathSeed('b', 0, incomingEdgeId: 'cb');
+      const bd = PathGoal('b', 0, outgoingEdgeId: 'bd');
+      expect(reachable([ab], [bd]), isFalse);
+      expect(reachable([ab], [const PathGoal('d', 0)]), isFalse);
+      expect(reachable([const PathSeed('a', 0)], [bd]), isTrue);
+      expect(reachable([ab, cb], [bd]), isTrue);
+      expect(reachable([ab], [bd, const PathGoal('b', 0)]), isTrue);
+      expect(
+        reachable(
+          [ab],
+          [bd],
+          RoutingConstraintContext(
+            selection: context.selection,
+            satisfiedConditions: {'permit'},
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        () => reachable([const PathSeed('a', 0, incomingEdgeId: 'ab')], [bd]),
+        throwsArgumentError,
+      );
+      expect(
+        () => reachable([ab], [const PathGoal('a', 0, outgoingEdgeId: 'bd')]),
+        throwsArgumentError,
+      );
     });
 
     test('zero-cost cycles terminate and equal-cost searches are deterministic',

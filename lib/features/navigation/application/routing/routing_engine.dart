@@ -258,15 +258,21 @@ class RoutingEngine {
       totalCost = directCost;
     } else {
       final structurallyReachable = anchors.direct.isNotEmpty ||
-          _pathfinder.isReachable(
-            [
-              if (anchors.startNodeId != null) anchors.startNodeId!,
-              ...anchors.departures.map((leg) => leg.edge.toNodeId),
+          _pathfinder.areAnchorsReachable(
+            seeds: [
+              if (anchors.startNodeId != null)
+                PathSeed(anchors.startNodeId!, 0),
+              for (final leg in anchors.departures)
+                PathSeed(leg.edge.toNodeId, 0,
+                    incomingEdgeId: leg.isEmpty ? null : leg.edge.id),
             ],
-            {
-              if (anchors.destinationNodeId != null) anchors.destinationNodeId!,
-              for (final leg in anchors.arrivals) leg.edge.fromNodeId,
-            },
+            goals: [
+              if (anchors.destinationNodeId != null)
+                PathGoal(anchors.destinationNodeId!, 0),
+              for (final leg in anchors.arrivals)
+                PathGoal(leg.edge.fromNodeId, 0,
+                    outgoingEdgeId: leg.isEmpty ? null : leg.edge.id),
+            ],
             constraintContext: request.constraintContext,
           );
       final failureDiagnostics = diagnostics(

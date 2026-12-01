@@ -311,17 +311,46 @@ class GraphPathfinder {
     Iterable<String> seedNodeIds,
     Set<String> goalNodeIds, {
     RoutingConstraintContext? constraintContext,
+  }) =>
+      areAnchorsReachable(
+        seeds: seedNodeIds.map((id) => PathSeed(id, 0)),
+        goals: goalNodeIds.map((id) => PathGoal(id, 0)),
+        constraintContext: constraintContext,
+      );
+
+  /// As [isReachable], retaining the edges used at partial endpoints.
+  bool areAnchorsReachable({
+    required Iterable<PathSeed> seeds,
+    required Iterable<PathGoal> goals,
+    RoutingConstraintContext? constraintContext,
   }) {
     validateConstraintContext(constraintContext);
+    final goalAt = <String, List<PathGoal>>{};
+    for (final goal in goals) {
+      _validateBoundaryEdge(goal.outgoingEdgeId, goal.nodeId, false);
+      goalAt.putIfAbsent(goal.nodeId, () => []).add(goal);
+    }
     final seen = <_State>{};
     final stack = <_State>[];
-    for (final id in seedNodeIds) {
-      final state = _state(id, null);
+    for (final seed in seeds) {
+      _validateBoundaryEdge(seed.incomingEdgeId, seed.nodeId, true);
+      if (seed.incomingEdgeId != null &&
+          !_canTraverseEdge(seed.incomingEdgeId!, constraintContext)) {
+        continue;
+      }
+      final state = _state(seed.nodeId, seed.incomingEdgeId);
       if (seen.add(state)) stack.add(state);
     }
     while (stack.isNotEmpty) {
       final state = stack.removeLast();
-      if (goalNodeIds.contains(state.$1)) return true;
+      for (final goal in goalAt[state.$1] ?? const <PathGoal>[]) {
+        final outgoing = goal.outgoingEdgeId;
+        if (outgoing == null ||
+            (_canTraverseEdge(outgoing, constraintContext) &&
+                _canTraverseTurn(state.$2, outgoing, constraintContext))) {
+          return true;
+        }
+      }
       for (final edge in graph.outgoingEdges(state.$1)) {
         if (!_canTraverseEdge(edge.id, constraintContext) ||
             !_canTraverseTurn(state.$2, edge.id, constraintContext)) {
