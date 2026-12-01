@@ -5,8 +5,7 @@ description: Develop, review, format, analyze, and test Flutter or Dart changes 
 
 # Flutter/Dart development
 
-- Inspect the affected architecture and tests before editing. Keep changes focused
-  and add or update tests for behavioral changes.
+- Inspect the affected architecture and tests before editing.
 - Resolve dependencies with `flutter pub get`. For implementation tasks, format
   changed Dart files. Check formatting without modifying files using
   `dart format --output=none --set-exit-if-changed .`. Keep reviews read-only.
