@@ -185,7 +185,10 @@ Iterable<_Record> _records(
           r'^(?:Tandem Drive )?(?:Network )?(\d+)$',
           caseSensitive: false,
         ).firstMatch(declaredNetwork.trim());
-        if (match != null && int.parse(match.group(1)!) != network) {
+        if (match == null) {
+          throw FormatException('Invalid NETWORK in $kind feature');
+        }
+        if (int.parse(match.group(1)!) != network) {
           throw FormatException('Conflicting NETWORK in $kind feature');
         }
       } else if (declaredNetwork != null && declaredNetwork is! num) {

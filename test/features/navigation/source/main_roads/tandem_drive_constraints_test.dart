@@ -149,6 +149,18 @@ void main() {
     (badCondition['properties'] as Map)['CONDITION'] = 1;
     expect(() => compile({}, {1: [badCondition]}), throwsFormatException);
     expect(() => compile({1: [bridge(2)]}, {}), throwsFormatException);
+    final unrecognizedNetwork = bridge(6);
+    (unrecognizedNetwork['properties'] as Map)['NETWORK'] =
+        'Tri Drive Network 6';
+    expect(
+      () => compile({6: [unrecognizedNetwork]}, {}),
+      throwsFormatException,
+    );
+    final conflictingNetworkLabel = bridge(5);
+    (conflictingNetworkLabel['properties'] as Map)['NETWORK'] =
+        'Tandem Drive Network 6';
+    expect(() => compile({5: [conflictingNetworkLabel]}, {}),
+        throwsFormatException);
     final badGeometry = bridge(1);
     badGeometry['geometry'] = {'type': 'Point', 'coordinates': [181, 0]};
     expect(() => compile({1: [badGeometry]}, {}), throwsFormatException);
