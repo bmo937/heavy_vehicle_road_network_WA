@@ -7,7 +7,7 @@ const int _defaultOutputWkid = 4326;
 const int _defaultPageSize = 1000;
 const int _defaultMaxPages = 200;
 
-/// Retrieves and parses all features in Main Roads WA layer 78.
+/// Retrieves Main Roads GeoJSON layers and parses layer 78 into segments.
 ///
 /// The parser consumes GeoJSON longitude/latitude coordinates. Source CRS is
 /// validated from layer metadata, while every geometry page requests
@@ -26,12 +26,12 @@ class MainRoadsNetworkLoader {
     this.maxPages = _defaultMaxPages,
     this.interPageDelay = const Duration(milliseconds: 250),
     this.datumTransformation,
-  })  : acceptedSourceWkids = Set.unmodifiable(acceptedSourceWkids),
-        equivalentSourceWkidAliases = Map.unmodifiable(
-          equivalentSourceWkidAliases.map(
-            (wkid, aliases) => MapEntry(wkid, Set<int>.unmodifiable(aliases)),
-          ),
-        );
+  }) : acceptedSourceWkids = Set.unmodifiable(acceptedSourceWkids),
+       equivalentSourceWkidAliases = Map.unmodifiable(
+         equivalentSourceWkidAliases.map(
+           (wkid, aliases) => MapEntry(wkid, Set<int>.unmodifiable(aliases)),
+         ),
+       );
 
   final MainRoadsNetworkClient client;
   final MainRoadsNetworkParser parser;
@@ -44,6 +44,38 @@ class MainRoadsNetworkLoader {
   final String? datumTransformation;
 
   Future<MainRoadsNetworkLoadResult> load() async {
+    final featureCollection = await loadFeatureCollection(
+      layerId: mainRoadsNetworkLayerId,
+      layerName: mainRoadsNetworkLayerName,
+      geometryType: 'esriGeometryPolyline',
+    );
+    late final List<MainRoadsNetworkSegment> segments;
+    try {
+      segments = parser.parseFeatureCollection(
+        featureCollection.featureCollection,
+      );
+    } on MainRoadsParseException catch (error) {
+      throw MainRoadsNetworkParseException(
+        'complete FeatureCollection',
+        error.toString(),
+      );
+    }
+    return MainRoadsNetworkLoadResult(
+      segments: segments,
+      pageCount: featureCollection.pageCount,
+      expectedFeatureCount: featureCollection.expectedFeatureCount,
+      retrievedFeatureCount: featureCollection.retrievedFeatureCount,
+      sourceContract: featureCollection.sourceContract,
+    );
+  }
+
+  /// Retrieves a complete GeoJSON layer using the same stable-ID, CRS, and
+  /// pagination checks as the production layer-78 loader.
+  Future<MainRoadsFeatureCollectionLoadResult> loadFeatureCollection({
+    required int layerId,
+    required String layerName,
+    required String geometryType,
+  }) async {
     if (requestedOutputWkid != _defaultOutputWkid ||
         pageSize <= 0 ||
         maxPages <= 0) {
@@ -54,10 +86,10 @@ class MainRoadsNetworkLoader {
     }
 
     final metadata = await client.getJson(
-      client.layerUri(mainRoadsNetworkLayerId, query: const {'f': 'json'}),
+      client.layerUri(layerId, query: const {'f': 'json'}),
       context: 'layer metadata',
     );
-    _validateLayerMetadata(metadata);
+    _validateLayerMetadata(metadata, layerId, layerName, geometryType);
     final reference = _validatedSourceReference(metadata, 'layer metadata');
     final sourceWkid = reference.wkid ?? reference.latestWkid;
 
@@ -68,15 +100,16 @@ class MainRoadsNetworkLoader {
         'maxRecordCount must be a positive integer',
       );
     }
-    final requestedPageSize =
-        pageSize < maxRecordCount ? pageSize : maxRecordCount;
+    final requestedPageSize = pageSize < maxRecordCount
+        ? pageSize
+        : maxRecordCount;
 
     final countResponse = await client.getJsonWithStatus(
-      client.layerUri(mainRoadsNetworkLayerId, path: 'query', query: const {
-        'where': '1=1',
-        'returnCountOnly': 'true',
-        'f': 'json',
-      }),
+      client.layerUri(
+        layerId,
+        path: 'query',
+        query: const {'where': '1=1', 'returnCountOnly': 'true', 'f': 'json'},
+      ),
       context: 'feature count',
     );
     final expectedCount = countResponse.data['count'];
@@ -88,7 +121,7 @@ class MainRoadsNetworkLoader {
       );
     }
 
-    final initialObjectIds = await _getObjectIds('feature IDs');
+    final initialObjectIds = await _getObjectIds(layerId, 'feature IDs');
     final features = <dynamic>[];
     final retrievedObjectIds = <int>[];
     var pages = 0;
@@ -115,7 +148,7 @@ class MainRoadsNetworkLoader {
         },
       };
       final page = await client.getJson(
-        client.layerUri(mainRoadsNetworkLayerId, path: 'query', query: query),
+        client.layerUri(layerId, path: 'query', query: query),
         context: 'feature page ${pages + 1}',
       );
       final pageFeatures = page['features'];
@@ -144,8 +177,9 @@ class MainRoadsNetworkLoader {
       features.addAll(pageFeatures);
       for (final feature in pageFeatures) {
         final properties = (feature as Map)['properties'];
-        final objectId =
-            properties is Map ? _asWkid(properties['OBJECTID']) : null;
+        final objectId = properties is Map
+            ? _asWkid(properties['OBJECTID'])
+            : null;
         if (objectId == null) {
           throw MainRoadsNetworkRetrievalException(
             'feature page $pages',
@@ -178,7 +212,10 @@ class MainRoadsNetworkLoader {
       }
     }
 
-    final finalObjectIds = await _getObjectIds('feature ID verification');
+    final finalObjectIds = await _getObjectIds(
+      layerId,
+      'feature ID verification',
+    );
     if (!_sameIds(initialObjectIds, finalObjectIds)) {
       throw const MainRoadsNetworkRetrievalException(
         'feature pagination',
@@ -201,12 +238,14 @@ class MainRoadsNetworkLoader {
     }
 
     final finalMetadata = await client.getJson(
-      client.layerUri(mainRoadsNetworkLayerId, query: const {'f': 'json'}),
+      client.layerUri(layerId, query: const {'f': 'json'}),
       context: 'layer metadata verification',
     );
-    _validateLayerMetadata(finalMetadata);
-    final finalReference =
-        _validatedSourceReference(finalMetadata, 'layer metadata verification');
+    _validateLayerMetadata(finalMetadata, layerId, layerName, geometryType);
+    final finalReference = _validatedSourceReference(
+      finalMetadata,
+      'layer metadata verification',
+    );
     if (reference.wkid != finalReference.wkid ||
         reference.latestWkid != finalReference.latestWkid) {
       throw MainRoadsNetworkCrsException(
@@ -221,25 +260,16 @@ class MainRoadsNetworkLoader {
       'type': 'FeatureCollection',
       'features': features,
     };
-    late final List<MainRoadsNetworkSegment> segments;
-    try {
-      segments = parser.parseFeatureCollection(collection);
-    } on MainRoadsParseException catch (error) {
-      throw MainRoadsNetworkParseException(
-        'complete FeatureCollection',
-        error.toString(),
-      );
-    }
     final transform = datumTransformation;
-    return MainRoadsNetworkLoadResult(
-      segments: segments,
+    return MainRoadsFeatureCollectionLoadResult(
+      featureCollection: collection,
       pageCount: pages,
       expectedFeatureCount: expectedCount,
       retrievedFeatureCount: features.length,
       sourceContract: MainRoadsNetworkSourceContract(
         serviceUrl: client.serviceUrl,
-        layerId: mainRoadsNetworkLayerId,
-        layerName: mainRoadsNetworkLayerName,
+        layerId: layerId,
+        layerName: layerName,
         sourceWkid: sourceWkid!,
         sourceLatestWkid: reference.latestWkid,
         requestedOutputWkid: requestedOutputWkid,
@@ -251,25 +281,30 @@ class MainRoadsNetworkLoader {
     );
   }
 
-  void _validateLayerMetadata(Map<String, dynamic> metadata) {
+  void _validateLayerMetadata(
+    Map<String, dynamic> metadata,
+    int layerId,
+    String layerName,
+    String geometryType,
+  ) {
     final id = metadata['id'];
-    if (id != mainRoadsNetworkLayerId) {
+    if (id != layerId) {
       throw MainRoadsNetworkRetrievalException(
         'layer metadata',
-        'expected layer id $mainRoadsNetworkLayerId, got $id',
+        'expected layer id $layerId, got $id',
       );
     }
     final name = metadata['name'];
-    if (name != mainRoadsNetworkLayerName) {
+    if (name != layerName) {
       throw MainRoadsNetworkRetrievalException(
         'layer metadata',
-        'expected layer name "$mainRoadsNetworkLayerName", got "$name"',
+        'expected layer name "$layerName", got "$name"',
       );
     }
-    if (metadata['geometryType'] != 'esriGeometryPolyline') {
+    if (metadata['geometryType'] != geometryType) {
       throw MainRoadsNetworkRetrievalException(
         'layer metadata',
-        'expected esriGeometryPolyline, got ${metadata['geometryType']}',
+        'expected $geometryType, got ${metadata['geometryType']}',
       );
     }
   }
@@ -311,7 +346,9 @@ class MainRoadsNetworkLoader {
   }
 
   _SpatialReference _validatedSourceReference(
-      Map<String, dynamic> metadata, String context) {
+    Map<String, dynamic> metadata,
+    String context,
+  ) {
     final reference = _sourceReference(metadata);
     final wkid = reference.wkid;
     final latestWkid = reference.latestWkid;
@@ -372,14 +409,18 @@ class MainRoadsNetworkLoader {
     }
   }
 
-  Future<List<int>> _getObjectIds(String context) async {
+  Future<List<int>> _getObjectIds(int layerId, String context) async {
     final response = await client.getJson(
-      client.layerUri(mainRoadsNetworkLayerId, path: 'query', query: const {
-        'where': '1=1',
-        'returnIdsOnly': 'true',
-        'returnGeometry': 'false',
-        'f': 'json',
-      }),
+      client.layerUri(
+        layerId,
+        path: 'query',
+        query: const {
+          'where': '1=1',
+          'returnIdsOnly': 'true',
+          'returnGeometry': 'false',
+          'f': 'json',
+        },
+      ),
       context: context,
     );
     final objectIds = response['objectIds'];
@@ -418,8 +459,9 @@ class MainRoadsNetworkLoader {
   bool _isTransferLimitExceeded(Map<String, dynamic> page, int pageNumber) {
     final properties = page['properties'];
     final topLevel = page['exceededTransferLimit'];
-    final propertyLevel =
-        properties is Map ? properties['exceededTransferLimit'] : null;
+    final propertyLevel = properties is Map
+        ? properties['exceededTransferLimit']
+        : null;
     if ((page.containsKey('exceededTransferLimit') && topLevel is! bool) ||
         (properties is Map &&
             properties.containsKey('exceededTransferLimit') &&
