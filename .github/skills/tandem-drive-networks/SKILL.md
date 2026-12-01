@@ -4,7 +4,6 @@ description: Change or review Main Roads Tandem Drive network eligibility, bridg
 ---
 
 # Tandem Drive Networks 1–10
-
 - Networks are data-driven. Road eligibility is
   `selectedNetwork <= maxNetwork`; constraint applicability is inclusive:
   `minNetwork <= selectedNetwork <= maxNetwork`.

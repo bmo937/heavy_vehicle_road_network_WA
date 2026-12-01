@@ -17,3 +17,6 @@ description: Work with Main Roads WA source data, ingestion, provenance, geometr
 - Start with `README.md`, `lib/features/navigation/source/main_roads/`,
   `test/features/navigation/source/main_roads/`, and `tool/README.md`.
   Use the Tandem Drive skill for network-specific rules.
+- To run the schema probe when local service access is blocked, dispatch
+  `.github/workflows/main-roads-schema-probe.yaml` and inspect the report's
+  completeness in the `main-roads-schema-investigation` artifact.
