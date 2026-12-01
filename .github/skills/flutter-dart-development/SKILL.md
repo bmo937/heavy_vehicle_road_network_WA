@@ -13,5 +13,9 @@ description: Develop, review, format, analyze, and test Flutter or Dart changes 
   for the full suite using the real Flutter toolchain, not a temporary pure-Dart
   harness when Flutter is available. Investigate and report exact failures and
   any checks that could not be run rather than weakening tests or validation.
+- To run Flutter analysis and tests for a pushed implementation branch when
+  local Flutter is missing and dispatch is authorized, run
+  `gh workflow run flutter-ci.yml --ref <branch>`, inspect that run's logs, and
+  report unrun checks.
 - Review the final diff for unintended changes. See `README.md` and
   `.github/workflows/flutter-ci.yml` for repository development and CI commands.
