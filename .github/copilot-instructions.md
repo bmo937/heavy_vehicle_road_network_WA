@@ -5,6 +5,9 @@
   and add or update tests for behavioral changes.
 - Use the skills in `.github/skills/` for Flutter/Dart development, Main Roads
   data, Tandem Drive networks, and routing architecture when applicable.
+- Use the current stable Flutter SDK and its bundled Dart SDK, satisfying
+  `pubspec.yaml` and the committed `pubspec.lock`. Keep the lockfile unchanged
+  for infrastructure-only work; do not downgrade dependencies to fit an older SDK.
 - For Flutter/Dart changes, use the real Flutter toolchain: run
   `flutter pub get`, `dart format --output=none --set-exit-if-changed .`,
   `flutter analyze`, and `flutter test`. Report exact failures and any checks

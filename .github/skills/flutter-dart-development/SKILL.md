@@ -7,6 +7,9 @@ description: Develop, review, format, analyze, and test Flutter or Dart changes 
 
 - Inspect the affected architecture and tests before editing. Keep changes focused
   and add or update tests for behavioral changes.
+- Use the current stable Flutter SDK with its bundled Dart SDK, satisfying
+  `pubspec.yaml` and the committed `pubspec.lock`. Preserve the lockfile for
+  infrastructure-only changes rather than downgrading dependencies for an older SDK.
 - Resolve dependencies with `flutter pub get`. For implementation tasks, format
   changed Dart files. Check formatting without modifying files using
   `dart format --output=none --set-exit-if-changed .`. Keep reviews read-only.
