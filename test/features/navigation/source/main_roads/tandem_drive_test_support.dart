@@ -51,10 +51,15 @@ Map<String, dynamic> feature(
       'geometry': {'type': 'Point', 'coordinates': coordinates},
     };
 
-Map<String, dynamic> bridge(int n, {String condition = 'Original text'}) =>
+Map<String, dynamic> bridge(
+  int n, {
+  String condition = 'Original text',
+  String structure = 'B1',
+  String? globalId,
+}) =>
     feature({
-      'STR_NO': 'B1',
-      'GlobalID': 'bridge-$n',
+      'STR_NO': structure,
+      'GlobalID': globalId ?? 'bridge-$n',
       'OBJECTID': n,
       'NETWORK': n,
       'ROAD': 'H1',
@@ -77,6 +82,8 @@ List<TandemDriveConstraintBatch> batches(
   Map<int, List<Map<String, dynamic>>> rows, {
   int sourceWkid = 4283,
   bool intersections = false,
+  int layerIdOffset = 0,
+  String? wrongLayerName,
 }) =>
     [
       for (var n = 1; n <= 10; n++)
@@ -84,8 +91,8 @@ List<TandemDriveConstraintBatch> batches(
           network: TandemDriveNetwork(n),
           sourceContract: MainRoadsNetworkSourceContract(
             serviceUrl: 'https://example.test/MapServer',
-            layerId: 29 + (n - 1) * 5 + (intersections ? 1 : 0),
-            layerName:
+            layerId: 29 + (n - 1) * 5 + (intersections ? 1 : 0) + layerIdOffset,
+            layerName: wrongLayerName ??
                 'Tandem Drive Network $n ${intersections ? 'Intersections' : 'Bridges'}',
             sourceWkid: sourceWkid,
             sourceLatestWkid: null,
@@ -103,26 +110,26 @@ List<TandemDriveConstraintBatch> batches(
 
 TandemDriveConstraints compile(
   Map<int, List<Map<String, dynamic>>> bridges,
-  Map<int, List<Map<String, dynamic>>> intersections,
-) =>
-    const TandemDriveConstraintCompiler().compile(
-      bridges: batches(bridges),
-      intersections: batches(intersections, intersections: true),
-    );
-
-List<MainRoadsNetworkSourceContract> constraintSourceContracts({
+  Map<int, List<Map<String, dynamic>>> intersections, {
   int sourceWkid = 4283,
+  int layerIdOffset = 0,
+  String? wrongLayerName,
 }) =>
-    [
-      for (final batch in batches({}, sourceWkid: sourceWkid))
-        batch.sourceContract,
-      for (final batch in batches(
-        {},
+    const TandemDriveConstraintCompiler().compile(
+      bridges: batches(
+        bridges,
+        sourceWkid: sourceWkid,
+        layerIdOffset: layerIdOffset,
+        wrongLayerName: wrongLayerName,
+      ),
+      intersections: batches(
+        intersections,
         sourceWkid: sourceWkid,
         intersections: true,
-      ))
-        batch.sourceContract,
-    ];
+        layerIdOffset: layerIdOffset,
+        wrongLayerName: wrongLayerName,
+      ),
+    );
 
 MainRoadsNetworkLoadResult roadLoadResult(
   Iterable<MainRoadsNetworkSegment> segments, {

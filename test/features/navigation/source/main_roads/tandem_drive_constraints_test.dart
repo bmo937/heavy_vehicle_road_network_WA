@@ -23,6 +23,44 @@ void main() {
         throwsArgumentError);
   });
 
+  test('retains all layer contracts and validates layer network and kind', () {
+    final bridgeBatches = batches({});
+    final intersectionBatches = batches({}, intersections: true);
+    final compiled = const TandemDriveConstraintCompiler().compile(
+      bridges: bridgeBatches,
+      intersections: intersectionBatches,
+    );
+    expect(compiled.sourceContracts, hasLength(20));
+
+    final wrongKind = [...bridgeBatches];
+    wrongKind[0] = TandemDriveConstraintBatch(
+      network: bridgeBatches[0].network,
+      sourceContract: intersectionBatches[0].sourceContract,
+      featureCollection: bridgeBatches[0].featureCollection,
+    );
+    expect(
+      () => const TandemDriveConstraintCompiler().compile(
+        bridges: wrongKind,
+        intersections: intersectionBatches,
+      ),
+      throwsFormatException,
+    );
+
+    final wrongNetwork = [...bridgeBatches];
+    wrongNetwork[0] = TandemDriveConstraintBatch(
+      network: bridgeBatches[0].network,
+      sourceContract: bridgeBatches[1].sourceContract,
+      featureCollection: bridgeBatches[0].featureCollection,
+    );
+    expect(
+      () => const TandemDriveConstraintCompiler().compile(
+        bridges: wrongNetwork,
+        intersections: intersectionBatches,
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('consolidates bridges and separate restrictions with raw provenance',
       () {
     final original = bridge(3);

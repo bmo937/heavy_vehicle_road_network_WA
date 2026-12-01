@@ -1,27 +1,14 @@
 import 'main_roads_network_load_result.dart';
 import 'main_roads_network_loader.dart';
+import 'tandem_drive_constraint_layers.dart';
 import 'tandem_drive_constraints.dart';
 import 'tandem_drive_network.dart';
 
-const List<(int, int)> tandemDriveConstraintLayerPairs = [
-  (29, 30),
-  (34, 35),
-  (39, 40),
-  (44, 45),
-  (49, 50),
-  (54, 55),
-  (59, 60),
-  (64, 65),
-  (69, 70),
-  (74, 75),
-];
-
-String tandemDriveConstraintLayerName(
-  int network, {
-  required bool intersection,
-}) =>
-    'Tandem Drive Network $network '
-    '${intersection ? 'Intersections' : 'Bridges'}';
+export 'tandem_drive_constraint_layers.dart'
+    show
+        TandemDriveConstraintLayerPair,
+        tandemDriveConstraintLayerName,
+        tandemDriveConstraintLayerPairs;
 
 /// Loads and compiles the authoritative Main Roads Tandem Drive constraint
 /// layers for networks 1–10.
@@ -44,7 +31,7 @@ class MainRoadsTandemDriveConstraintLoader {
       final network = TandemDriveNetwork(index + 1);
       final layers = tandemDriveConstraintLayerPairs[index];
       final bridgeLoad = await loader.loadFeatureCollection(
-        layerId: layers.$1,
+        layerId: layers.bridge,
         layerName: tandemDriveConstraintLayerName(
           network.number,
           intersection: false,
@@ -52,7 +39,7 @@ class MainRoadsTandemDriveConstraintLoader {
         geometryType: 'esriGeometryPoint',
       );
       final intersectionLoad = await loader.loadFeatureCollection(
-        layerId: layers.$2,
+        layerId: layers.intersection,
         layerName: tandemDriveConstraintLayerName(
           network.number,
           intersection: true,

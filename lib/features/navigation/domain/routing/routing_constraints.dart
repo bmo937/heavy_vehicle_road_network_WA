@@ -49,7 +49,20 @@ class RoutingConstraints {
         validNetworks = Map.unmodifiable({
           for (final entry in validNetworks.entries)
             entry.key: Set<String>.unmodifiable(entry.value),
-        });
+        }) {
+    for (final constraint in [
+      for (final restrictions in this.edges.values) ...restrictions,
+      for (final restrictions in this.turns.values) ...restrictions,
+    ]) {
+      final registeredNetworks = this.validNetworks[constraint.family];
+      if (registeredNetworks == null ||
+          !registeredNetworks.containsAll(constraint.networks)) {
+        throw ArgumentError(
+          'Constraint references an unregistered family or network',
+        );
+      }
+    }
+  }
 
   final Map<String, List<RoutingConstraint>> edges;
   final Map<GraphTurn, List<RoutingConstraint>> turns;

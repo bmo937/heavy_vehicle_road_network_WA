@@ -38,7 +38,7 @@ MainRoadsRoadGraphResult compileLoadResult(
     graph: compiler.compile(
       loadResult.segments,
       constraints: constraints,
-      roadLoadResult: constraints == null ? null : loadResult,
+      roadLoadResult: loadResult,
     ),
     sourceContract: loadResult.sourceContract,
     pageCount: loadResult.pageCount,
