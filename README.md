@@ -14,7 +14,7 @@ Roads Map provides a map-first experience for heavy vehicle route planning and n
 
 ## Tech Stack
 
-- Flutter (SDK >= 3.4.1 < 4.0.0)
+- Flutter (stable channel, with its bundled Dart SDK)
 - Riverpod and Hooks Riverpod for state management
 - Hive CE for local persistence
 - MapLibre GL for map display and interaction
@@ -145,10 +145,16 @@ mixed retrievals prove frequent enough to justify stronger verification.
 
 Install the following before running locally:
 
-- Flutter SDK (matching project constraints)
+- Current stable Flutter SDK (satisfying `pubspec.yaml` and `pubspec.lock`)
 - Dart SDK (bundled with Flutter)
 - Android Studio or Xcode tooling (depending on target platform)
 - A connected device or emulator/simulator
+
+Copilot setup, CI, and the probe workflows follow the stable Flutter channel
+without a fixed Flutter release pin. `pubspec.yaml` constrains the Dart SDK;
+the committed `pubspec.lock` preserves application dependency versions and records
+their effective minimum Dart and Flutter SDK requirements. Use a compatible SDK
+rather than upgrading or downgrading dependencies for infrastructure-only work.
 
 ## Getting Started
 
