@@ -37,6 +37,7 @@ class RoutingConstraints {
   RoutingConstraints({
     Map<String, Iterable<RoutingConstraint>> edges = const {},
     Map<GraphTurn, Iterable<RoutingConstraint>> turns = const {},
+    Map<String, Iterable<String>> validNetworks = const {},
   })  : edges = Map.unmodifiable({
           for (final entry in edges.entries)
             entry.key: List<RoutingConstraint>.unmodifiable(entry.value),
@@ -44,16 +45,28 @@ class RoutingConstraints {
         turns = Map.unmodifiable({
           for (final entry in turns.entries)
             entry.key: List<RoutingConstraint>.unmodifiable(entry.value),
+        }),
+        validNetworks = Map.unmodifiable({
+          for (final entry in validNetworks.entries)
+            entry.key: Set<String>.unmodifiable(entry.value),
         });
 
   final Map<String, List<RoutingConstraint>> edges;
   final Map<GraphTurn, List<RoutingConstraint>> turns;
+  final Map<String, Set<String>> validNetworks;
+
+  bool get isEmpty => edges.isEmpty && turns.isEmpty && validNetworks.isEmpty;
+
+  bool _valid(NetworkSelection selection) =>
+      !validNetworks.containsKey(selection.family) ||
+      validNetworks[selection.family]!.contains(selection.network);
 
   bool canTraverseEdge(
     String edgeId,
     NetworkSelection selection, {
     Set<String> satisfiedConditions = const {},
   }) =>
+      _valid(selection) &&
       (edges[edgeId] ?? const <RoutingConstraint>[]).every(
         (constraint) => constraint.allows(selection, satisfiedConditions),
       );
@@ -63,6 +76,7 @@ class RoutingConstraints {
     NetworkSelection selection, {
     Set<String> satisfiedConditions = const {},
   }) =>
+      _valid(selection) &&
       (turns[turn] ?? const <RoutingConstraint>[]).every(
         (constraint) => constraint.allows(selection, satisfiedConditions),
       );

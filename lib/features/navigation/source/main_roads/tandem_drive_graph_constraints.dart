@@ -45,8 +45,17 @@ class TandemDriveGraphConstraints {
       _sameContract(roadSourceContract, other);
 
   RoadGraph attach(RoadGraph graph) {
-    final edges = <String, List<RoutingConstraint>>{};
-    final turns = <GraphTurn, List<RoutingConstraint>>{};
+    if (graph.constraints.validNetworks.containsKey(tandemDriveFamily)) {
+      throw ArgumentError('Tandem Drive constraints are already attached');
+    }
+    final edges = <String, List<RoutingConstraint>>{
+      for (final entry in graph.constraints.edges.entries)
+        entry.key: List.of(entry.value),
+    };
+    final turns = <GraphTurn, List<RoutingConstraint>>{
+      for (final entry in graph.constraints.turns.entries)
+        entry.key: List.of(entry.value),
+    };
     final foundFeatures = <String>{};
 
     for (final source in [
@@ -130,7 +139,14 @@ class TandemDriveGraphConstraints {
     return RoadGraph(
       nodes: graph.nodes,
       edges: graph.edges,
-      constraints: RoutingConstraints(edges: edges, turns: turns),
+      constraints: RoutingConstraints(
+        edges: edges,
+        turns: turns,
+        validNetworks: {
+          ...graph.constraints.validNetworks,
+          tandemDriveFamily: [for (var n = 1; n <= 10; n++) '$n'],
+        },
+      ),
     );
   }
 }

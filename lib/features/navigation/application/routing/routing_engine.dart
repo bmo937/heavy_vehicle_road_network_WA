@@ -38,6 +38,9 @@ class RoutingEngine {
            spatialIndex ??
            RoadSpatialIndex(graph, cellSizeDegrees: cellSizeDegrees),
        _pathfinder = GraphPathfinder(graph) {
+    if (!graph.constraints.isEmpty) {
+      throw ArgumentError('Routing does not yet support graph constraints');
+    }
     if (spatialIndex != null && !identical(spatialIndex.graph, graph)) {
       throw ArgumentError('spatialIndex was built for a different graph');
     }
