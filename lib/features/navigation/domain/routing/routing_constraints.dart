@@ -58,8 +58,7 @@ class RoutingConstraints {
   bool get isEmpty => edges.isEmpty && turns.isEmpty && validNetworks.isEmpty;
 
   bool _valid(NetworkSelection selection) =>
-      !validNetworks.containsKey(selection.family) ||
-      validNetworks[selection.family]!.contains(selection.network);
+      validNetworks[selection.family]?.contains(selection.network) ?? false;
 
   bool canTraverseEdge(
     String edgeId,

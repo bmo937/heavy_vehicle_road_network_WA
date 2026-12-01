@@ -96,25 +96,29 @@ network membership. Each constraint retains its inclusive applicability
 interval, location, raw condition and immutable original features with layer
 provenance. Conditions are not parsed.
 
-The optional `TandemDriveGraphConstraints` input to the graph compiler or
-`compileLoadResult` translates those records into source-neutral graph
-constraints. The caller must supply a complete Network 1 excluded-feature
-list, bridge-to-directed-edge bindings and intersection-to-directed-turn
-bindings. These associations must be verified externally: point proximity,
-feature-wide SLK ranges and free-text conditions do not establish an exact
-graph association or a turn direction. Missing mappings, invalid graph IDs and
-conflicting source/CRS contracts are rejected. Network 1 alone uses the
-exclusion list; Networks 2–10 use layer 78's `MAX_NETWORK`. Bridge and turn
-applicability remains explicit and independent of that road threshold.
+`TandemDriveGraphConstraints` translates those records into source-neutral graph
+constraints. The caller must bind it to the exact `MainRoadsNetworkLoadResult`,
+provide the 20 constraint-layer source contracts, a complete Network 1
+excluded-feature list with its provenance, bridge-to-directed-edge bindings and
+intersection-to-directed-turn bindings. Constrained compilation must use that
+same load result; bare segment lists, different road snapshots, and conflicting
+source/CRS contracts are rejected. These associations must be verified
+externally: point proximity, feature-wide SLK ranges and free-text conditions
+do not establish an exact graph association or a turn direction. Network 1
+alone uses the separately sourced exclusion list; Networks 2–10 use layer 78's
+`MAX_NETWORK`. Bridge and turn applicability remains explicit and independent
+of that road threshold.
 
 `RoadGraph.canTraverseEdge` and `canTraverseTurn` evaluate the attached
-constraints for a `NetworkSelection`. A conditional bridge is blocked unless
-the caller explicitly supplies its `bridgeCondition` token after verifying the
-raw source condition. Turn mappings identify prohibited movements; the raw
+constraints for a registered `NetworkSelection`; unregistered families and
+networks fail closed. A conditional bridge is blocked unless the caller
+explicitly supplies its `bridgeCondition` token after verifying the exact raw
+source condition. Turn mappings identify prohibited movements; the raw
 condition is retained for audit rather than interpreted as code. These APIs
 evaluate whole graph edges and movements, not clipped partial-edge positions.
 The existing routing engine and pathfinder reject graphs with attached
-constraints because they cannot yet enforce them. The existing
+constraints before building a spatial index because they cannot yet enforce
+them. The existing
 `TandemDriveRoutingPolicy` on an unconstrained graph still checks only road
 metadata; its route results are not bridge- or turn-compliant. No automatic
 source association or constraint-aware route search is included.

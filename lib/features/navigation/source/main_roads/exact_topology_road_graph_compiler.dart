@@ -4,6 +4,7 @@ import '../../domain/road_edge.dart';
 import '../../domain/road_graph.dart';
 import '../../domain/road_node.dart';
 import 'main_roads_edge_builder.dart';
+import 'main_roads_network_load_result.dart';
 import 'main_roads_network_segment.dart';
 import 'tandem_drive_graph_constraints.dart';
 
@@ -23,7 +24,19 @@ class ExactTopologyRoadGraphCompiler {
   RoadGraph compile(
     Iterable<MainRoadsNetworkSegment> source, {
     TandemDriveGraphConstraints? constraints,
+    MainRoadsNetworkLoadResult? roadLoadResult,
   }) {
+    if (roadLoadResult != null && !identical(source, roadLoadResult.segments)) {
+      throw ArgumentError(
+          'Road segments do not match the supplied load result');
+    }
+    if (constraints != null &&
+        (roadLoadResult == null ||
+            !constraints.matchesRoadLoadResult(roadLoadResult))) {
+      throw ArgumentError(
+        'Constrained compilation requires the verified road load result',
+      );
+    }
     final segments = List<MainRoadsNetworkSegment>.unmodifiable(source);
     final firstFeatureByCoordinate = <_CoordinateKey, int>{};
     final sharedAcrossFeatures = <_CoordinateKey>{};
@@ -127,8 +140,16 @@ class ExactTopologyRoadGraphCompiler {
 
     final nodes = nodesById.values.toList()
       ..sort((a, b) => a.id.compareTo(b.id));
-    final graph = RoadGraph(nodes: nodes, edges: edges);
-    return constraints?.attach(graph) ?? graph;
+    final graph = RoadGraph(
+      nodes: nodes,
+      edges: edges,
+      sourceSnapshot: roadLoadResult,
+    );
+    return constraints?.attach(
+          graph,
+          roadLoadResult: roadLoadResult!,
+        ) ??
+        graph;
   }
 }
 

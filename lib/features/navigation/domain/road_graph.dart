@@ -18,6 +18,7 @@ class RoadGraph {
     required Iterable<RoadNode> nodes,
     required Iterable<RoadEdge> edges,
     RoutingConstraints? constraints,
+    Object? sourceSnapshot,
   }) {
     final nodesById = <String, RoadNode>{};
     for (final node in nodes) {
@@ -86,6 +87,7 @@ class RoadGraph {
           entry.key: List<RoadEdge>.unmodifiable(entry.value),
       }),
       graphConstraints,
+      sourceSnapshot,
     );
   }
 
@@ -94,12 +96,16 @@ class RoadGraph {
     this._edgesById,
     this._outgoingByNodeId,
     this.constraints,
+    this.sourceSnapshot,
   );
 
   final Map<String, RoadNode> _nodesById;
   final Map<String, RoadEdge> _edgesById;
   final Map<String, List<RoadEdge>> _outgoingByNodeId;
   final RoutingConstraints constraints;
+
+  /// Opaque identity of the source snapshot used by a source-specific compiler.
+  final Object? sourceSnapshot;
 
   Iterable<RoadNode> get nodes => _nodesById.values;
   Iterable<RoadEdge> get edges => _edgesById.values;

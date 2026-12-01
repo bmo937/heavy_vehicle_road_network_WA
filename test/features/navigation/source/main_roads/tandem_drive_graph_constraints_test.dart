@@ -1,16 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roads_map/features/navigation/application/routing/graph_pathfinder.dart';
 import 'package:roads_map/features/navigation/application/routing/routing_engine.dart';
+import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_graph.dart';
 import 'package:roads_map/features/navigation/domain/routing/routing_constraints.dart';
 import 'package:roads_map/features/navigation/source/main_roads/exact_topology_road_graph_compiler.dart';
-import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_segment.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_load_result.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_segment.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_loader.dart';
+import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_constraints.dart';
 import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_graph_constraints.dart';
 
-import 'exact_topology_road_graph_compiler_test.dart' as roads;
-import 'tandem_drive_constraints_test.dart' as fixtures;
+import 'tandem_drive_test_support.dart' as fixtures;
 
 void main() {
   const compiler = ExactTopologyRoadGraphCompiler();
@@ -31,53 +32,96 @@ void main() {
         parts: s.parts,
       );
   final segments = [
-    roads.segment('a', [
-      [roads.c(115, -32), roads.c(116, -32)],
-    ]),
     withMax(
-        roads.segment('b', [
-          [roads.c(116, -32), roads.c(117, -32)],
+        fixtures.segment('a', [
+          [fixtures.c(115, -32), fixtures.c(116, -32)],
+        ]),
+        4),
+    withMax(
+        fixtures.segment('b', [
+          [fixtures.c(116, -32), fixtures.c(117, -32)],
         ]),
         10),
   ];
-  final contract = fixtures.batches({}).first.sourceContract;
+  final roadSnapshot = fixtures.roadLoadResult(segments);
+  final constraintContracts = fixtures.constraintSourceContracts();
   const a = 'a:p0:v0-1:f';
   const b = 'b:p0:v0-1:f';
   const reverseA = 'a:p0:v0-1:r';
   const turn = (a, b);
   NetworkSelection network(int n) => NetworkSelection(tandemDriveFamily, '$n');
+  TandemDriveGraphConstraints bind({
+    required TandemDriveConstraints constraints,
+    Iterable<String> excluded = const [],
+    Object exclusionSource = 'Network 1 exclusion list',
+    Map<TandemDriveBridge, Iterable<String>> bridgeEdges = const {},
+    Map<TandemDriveIntersectionRestriction, Iterable<GraphTurn>>
+        intersectionTurns = const {},
+    Iterable<MainRoadsNetworkSourceContract>? sourceContracts,
+    MainRoadsNetworkLoadResult? snapshot,
+  }) =>
+      TandemDriveGraphConstraints(
+        network1ExcludedFeatureIds: excluded,
+        network1ExclusionSource: exclusionSource,
+        constraints: constraints,
+        roadLoadResult: snapshot ?? roadSnapshot,
+        constraintSourceContracts: sourceContracts ?? constraintContracts,
+        bridgeEdges: bridgeEdges,
+        intersectionTurns: intersectionTurns,
+      );
+  RoadGraph compileBound(
+    TandemDriveGraphConstraints bindings, {
+    MainRoadsNetworkLoadResult? snapshot,
+  }) =>
+      compiler.compile(
+        (snapshot ?? roadSnapshot).segments,
+        constraints: bindings,
+        roadLoadResult: snapshot ?? roadSnapshot,
+      );
 
   test('road membership and Network 1 exclusions are independent', () {
-    final graph = compiler.compile(
-      segments,
-      constraints: TandemDriveGraphConstraints(
-        network1ExcludedFeatureIds: ['a'],
+    final exclusionEvidence = Object();
+    final graph = compileBound(
+      bind(
+        excluded: ['a'],
+        exclusionSource: exclusionEvidence,
         constraints: fixtures.compile({}, {}),
-        roadSourceContract: contract,
-        bridgeEdges: {},
-        intersectionTurns: {},
       ),
     );
+    final restrictionsForA = graph.constraints.edges[a]!;
+    expect(restrictionsForA.first.source, same(exclusionEvidence));
+    expect(restrictionsForA.first.networks, {'1'});
+    expect(restrictionsForA.last.networks, {'5', '6', '7', '8', '9', '10'});
     expect(graph.canTraverseEdge(a, network(1)), isFalse);
     expect(graph.canTraverseEdge(reverseA, network(1)), isFalse);
     expect(graph.canTraverseEdge(b, network(1)), isTrue);
-    expect(graph.canTraverseEdge(a, network(2)), isFalse);
+    expect(graph.canTraverseEdge(a, network(2)), isTrue);
+    expect(graph.canTraverseEdge(a, network(5)), isFalse);
     expect(graph.canTraverseEdge(b, network(2)), isTrue);
     expect(
       graph.canTraverseEdge(a, const NetworkSelection('another-family', '1')),
-      isTrue,
+      isFalse,
+    );
+    expect(
+      compiler.compile(roadSnapshot.segments).canTraverseEdge(a, network(1)),
+      isFalse,
     );
     expect(graph.canTraverseEdge('missing', network(1)), isFalse);
     expect(
       graph.canTraverseEdge(b, const NetworkSelection(tandemDriveFamily, '11')),
       isFalse,
     );
+    expect(graph.canTraverseTurn(turn, network(2)), isTrue);
     expect(
-      graph.canTraverseTurn(
-          turn, const NetworkSelection(tandemDriveFamily, '02')),
-      isFalse,
+      () => RoutingEngine(graph, cellSizeDegrees: double.nan),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message.toString(),
+          'message',
+          contains('graph constraints'),
+        ),
+      ),
     );
-    expect(() => RoutingEngine(graph), throwsArgumentError);
     expect(
       () => GraphPathfinder(graph).search(
         seeds: [],
@@ -101,12 +145,9 @@ void main() {
     );
     final bridge = parsed.bridges.single;
     final restriction = parsed.intersectionRestrictions.single;
-    final graph = compiler.compile(
-      segments,
-      constraints: TandemDriveGraphConstraints(
-        network1ExcludedFeatureIds: [],
+    final graph = compileBound(
+      bind(
         constraints: parsed,
-        roadSourceContract: contract,
         bridgeEdges: {
           bridge: [b]
         },
@@ -138,12 +179,9 @@ void main() {
       2: [fixtures.bridge(2)]
     }, {});
     final bridge = parsed.bridges.single;
-    final graph = compiler.compile(
-      segments,
-      constraints: TandemDriveGraphConstraints(
-        network1ExcludedFeatureIds: [],
+    final graph = compileBound(
+      bind(
         constraints: parsed,
-        roadSourceContract: contract,
         bridgeEdges: {
           bridge: [b]
         },
@@ -158,6 +196,16 @@ void main() {
         TandemDriveGraphConstraints.bridgeCondition(bridge),
       }),
       isTrue,
+    );
+    final changedBridge = fixtures
+        .compile({
+          2: [fixtures.bridge(2, condition: 'Changed')]
+        }, {})
+        .bridges
+        .single;
+    expect(
+      TandemDriveGraphConstraints.bridgeCondition(changedBridge),
+      isNot(TandemDriveGraphConstraints.bridgeCondition(bridge)),
     );
     expect(condition.allows(network(3), {}), isTrue);
     expect(graph.canTraverseEdge(b, network(2)), isFalse);
@@ -179,40 +227,96 @@ void main() {
     });
     final restriction = parsed.intersectionRestrictions.single;
     TandemDriveGraphConstraints bindings({
-      Map<dynamic, Iterable<GraphTurn>>? movements,
-      bool mismatch = false,
+      Map<TandemDriveIntersectionRestriction, Iterable<GraphTurn>>? movements,
+      Iterable<MainRoadsNetworkSourceContract>? sourceContracts,
     }) =>
-        TandemDriveGraphConstraints(
-          network1ExcludedFeatureIds: [],
+        bind(
           constraints: parsed,
-          roadSourceContract: mismatch
-              ? fixtures.batches({}, sourceWkid: 7844).first.sourceContract
-              : contract,
-          bridgeEdges: {},
+          sourceContracts: sourceContracts,
           intersectionTurns: {
             if (movements != null)
               for (final entry in movements.entries) entry.key: entry.value,
           },
         );
-    expect(() => compiler.compile(segments, constraints: bindings()),
-        throwsArgumentError);
+    expect(() => compileBound(bindings()), throwsArgumentError);
     expect(
-      () => compiler.compile(
-        segments,
-        constraints: bindings(movements: {
+      () => compileBound(
+        bindings(movements: {
           restriction: [(b, a)]
         }),
       ),
       throwsArgumentError,
     );
     expect(
-      () => compiler.compile(
-        segments,
-        constraints: bindings(
+      () => compiler.compile(roadSnapshot.segments, constraints: bindings()),
+      throwsArgumentError,
+    );
+    expect(
+      () => compileBound(
+        bindings(
           movements: {
             restriction: [turn]
           },
-          mismatch: true,
+          sourceContracts: fixtures.constraintSourceContracts(
+            sourceWkid: 7844,
+          ),
+        ),
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => compileBound(
+        bindings(
+          sourceContracts: fixtures.constraintSourceContracts(
+            sourceWkid: 7844,
+          ),
+        ),
+      ),
+      throwsArgumentError,
+    );
+    final unrelatedLayerContracts = [
+      for (final contract in constraintContracts)
+        MainRoadsNetworkSourceContract(
+          serviceUrl: contract.serviceUrl,
+          layerId: contract.layerId + 1000,
+          layerName: contract.layerName,
+          sourceWkid: contract.sourceWkid,
+          sourceLatestWkid: contract.sourceLatestWkid,
+          requestedOutputWkid: contract.requestedOutputWkid,
+          retrievedAt: contract.retrievedAt,
+          datumTransformationRequested: contract.datumTransformationRequested,
+          datumTransformation: contract.datumTransformation,
+        ),
+    ];
+    expect(
+      () => compileBound(
+        bind(
+          constraints: fixtures.compile({}, {}),
+          sourceContracts: unrelatedLayerContracts,
+        ),
+      ),
+      throwsArgumentError,
+    );
+    final wrongNameContracts = [
+      for (final contract in constraintContracts)
+        MainRoadsNetworkSourceContract(
+          serviceUrl: contract.serviceUrl,
+          layerId: contract.layerId,
+          layerName:
+              contract.layerId == 29 ? 'Wrong layer name' : contract.layerName,
+          sourceWkid: contract.sourceWkid,
+          sourceLatestWkid: contract.sourceLatestWkid,
+          requestedOutputWkid: contract.requestedOutputWkid,
+          retrievedAt: contract.retrievedAt,
+          datumTransformationRequested: contract.datumTransformationRequested,
+          datumTransformation: contract.datumTransformation,
+        ),
+    ];
+    expect(
+      () => compileBound(
+        bind(
+          constraints: fixtures.compile({}, {}),
+          sourceContracts: wrongNameContracts,
         ),
       ),
       throwsArgumentError,
@@ -221,31 +325,133 @@ void main() {
 
   test('loader compilation verifies the road source contract', () {
     final parsed = fixtures.compile({}, {});
-    final binding = TandemDriveGraphConstraints(
-      network1ExcludedFeatureIds: ['a'],
-      constraints: parsed,
-      roadSourceContract: contract,
-      bridgeEdges: {},
-      intersectionTurns: {},
-    );
-    MainRoadsNetworkLoadResult loadResult(
-      MainRoadsNetworkSourceContract sourceContract,
-    ) =>
-        MainRoadsNetworkLoadResult(
-          segments: segments,
-          pageCount: 1,
-          expectedFeatureCount: 2,
-          retrievedFeatureCount: 2,
-          sourceContract: sourceContract,
-        );
-    final result =
-        compileLoadResult(loadResult(contract), constraints: binding);
+    final binding = bind(excluded: ['a'], constraints: parsed);
+    final result = compileLoadResult(roadSnapshot, constraints: binding);
     expect(result.graph.canTraverseEdge(a, network(1)), isFalse);
     expect(result.graph.canTraverseEdge(b, network(1)), isTrue);
     expect(
+      () => compiler.compile(roadSnapshot.segments, constraints: binding),
+      throwsArgumentError,
+    );
+    final staleSnapshot = fixtures.roadLoadResult([
+      withMax(
+        fixtures.segment('a', [
+          [fixtures.c(115, -32), fixtures.c(116.1, -32)],
+        ]),
+        4,
+      ),
+      segments.last,
+    ]);
+    expect(
       () => compileLoadResult(
-        loadResult(fixtures.batches({}, sourceWkid: 7844).first.sourceContract),
+        staleSnapshot,
         constraints: binding,
+      ),
+      throwsArgumentError,
+    );
+    final differentLayer = fixtures.roadSourceContract(layerId: 79);
+    expect(binding.matchesRoadContract(differentLayer), isFalse);
+    final differentCrs = fixtures.roadSourceContract(sourceWkid: 7844);
+    expect(binding.matchesRoadContract(differentCrs), isFalse);
+    expect(
+      () => compileLoadResult(
+        fixtures.roadLoadResult(segments, sourceContract: differentCrs),
+        constraints: binding,
+      ),
+      throwsArgumentError,
+    );
+    final staleGraph = compiler.compile(
+      staleSnapshot.segments,
+      roadLoadResult: staleSnapshot,
+    );
+    expect(
+      () => compiler.compile(
+        staleSnapshot.segments,
+        roadLoadResult: roadSnapshot,
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => binding.attach(staleGraph, roadLoadResult: staleSnapshot),
+      throwsArgumentError,
+    );
+  });
+
+  test('rejects unknown exclusions, invalid MAX_NETWORK and missing provenance',
+      () {
+    final noConstraints = fixtures.compile({}, {});
+    expect(
+      () =>
+          compileBound(bind(excluded: ['unknown'], constraints: noConstraints)),
+      throwsArgumentError,
+    );
+
+    final invalidSegments = [
+      withMax(segments.first, 11),
+      segments.last,
+    ];
+    final invalidSnapshot = fixtures.roadLoadResult(invalidSegments);
+    expect(
+      () => compileBound(
+        bind(constraints: noConstraints, snapshot: invalidSnapshot),
+        snapshot: invalidSnapshot,
+      ),
+      throwsArgumentError,
+    );
+
+    final compiled = compiler.compile(
+      roadSnapshot.segments,
+      roadLoadResult: roadSnapshot,
+    );
+    final withoutSource = RoadGraph(
+      nodes: compiled.nodes,
+      edges: [
+        for (final edge in compiled.edges)
+          if (edge.id == a)
+            RoadEdge(
+              id: edge.id,
+              fromNodeId: edge.fromNodeId,
+              toNodeId: edge.toNodeId,
+              lengthMetres: edge.lengthMetres,
+            )
+          else
+            edge,
+      ],
+      sourceSnapshot: roadSnapshot,
+    );
+    expect(
+      () => bind(constraints: noConstraints).attach(
+        withoutSource,
+        roadLoadResult: roadSnapshot,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('rejects empty bridge and intersection mappings', () {
+    final parsedBridge = fixtures.compile({
+      2: [fixtures.bridge(2)]
+    }, {});
+    final bridge = parsedBridge.bridges.single;
+    expect(
+      () => compileBound(
+        bind(
+          constraints: parsedBridge,
+          bridgeEdges: {bridge: []},
+        ),
+      ),
+      throwsArgumentError,
+    );
+    final parsedTurn = fixtures.compile({}, {
+      2: [fixtures.restriction(2, 'No turn')],
+    });
+    final restriction = parsedTurn.intersectionRestrictions.single;
+    expect(
+      () => compileBound(
+        bind(
+          constraints: parsedTurn,
+          intersectionTurns: {restriction: []},
+        ),
       ),
       throwsArgumentError,
     );
@@ -257,20 +463,15 @@ void main() {
       2: [fixtures.bridge(2)]
     }, {});
     final bridge = parsed.bridges.single;
-    TandemDriveGraphConstraints binding(List<String> ids) =>
-        TandemDriveGraphConstraints(
-          network1ExcludedFeatureIds: [],
+    TandemDriveGraphConstraints binding(List<String> ids) => bind(
           constraints: parsed,
-          roadSourceContract: contract,
           bridgeEdges: {bridge: ids},
-          intersectionTurns: {},
         );
-    expect(() => compiler.compile(segments, constraints: binding(['missing'])),
-        throwsArgumentError);
+    expect(() => compileBound(binding(['missing'])), throwsArgumentError);
     final ids = [b];
     final attached = binding(ids);
     ids.clear();
-    final graph = compiler.compile(segments, constraints: attached);
+    final graph = compileBound(attached);
     expect(graph.canTraverseEdge(b, network(2)), isFalse);
     expect(() => graph.constraints.edges.clear(), throwsUnsupportedError);
     expect(() => graph.constraints.edges[b]!.clear(), throwsUnsupportedError);
@@ -280,7 +481,10 @@ void main() {
     );
   });
   test('preserves previously attached unrelated constraints', () {
-    final original = compiler.compile(segments);
+    final original = compiler.compile(
+      roadSnapshot.segments,
+      roadLoadResult: roadSnapshot,
+    );
     final generic = RoutingConstraint(
       family: 'other',
       networks: ['x'],
@@ -289,21 +493,21 @@ void main() {
     final graph = RoadGraph(
       nodes: original.nodes,
       edges: original.edges,
+      sourceSnapshot: roadSnapshot,
       constraints: RoutingConstraints(edges: {
         b: [generic]
+      }, validNetworks: {
+        'other': ['x'],
       }),
     );
-    final binding = TandemDriveGraphConstraints(
-      network1ExcludedFeatureIds: [],
-      constraints: fixtures.compile({}, {}),
-      roadSourceContract: contract,
-      bridgeEdges: {},
-      intersectionTurns: {},
-    );
-    final attached = binding.attach(graph);
+    final binding = bind(constraints: fixtures.compile({}, {}));
+    final attached = binding.attach(graph, roadLoadResult: roadSnapshot);
     expect(attached.canTraverseEdge(b, const NetworkSelection('other', 'x')),
         isFalse);
     expect(attached.constraints.edges[b]!.first.source, 'original');
-    expect(() => binding.attach(attached), throwsArgumentError);
+    expect(
+      () => binding.attach(attached, roadLoadResult: roadSnapshot),
+      throwsArgumentError,
+    );
   });
 }

@@ -18,13 +18,9 @@ class MainRoadsRoadGraphLoader {
   final MainRoadsNetworkLoader loader;
   final ExactTopologyRoadGraphCompiler compiler;
 
-  Future<MainRoadsRoadGraphResult> load({
-    TandemDriveGraphConstraints? constraints,
-  }) async =>
-      compileLoadResult(
+  Future<MainRoadsRoadGraphResult> load() async => compileLoadResult(
         await loader.load(),
         compiler: compiler,
-        constraints: constraints,
       );
 }
 
@@ -35,12 +31,15 @@ MainRoadsRoadGraphResult compileLoadResult(
       const ExactTopologyRoadGraphCompiler(),
   TandemDriveGraphConstraints? constraints,
 }) {
-  if (constraints != null &&
-      !constraints.matchesRoadContract(loadResult.sourceContract)) {
-    throw ArgumentError('Conflicting road source contract');
+  if (constraints != null && !constraints.matchesRoadLoadResult(loadResult)) {
+    throw ArgumentError('Conflicting road load result');
   }
   return MainRoadsRoadGraphResult(
-    graph: compiler.compile(loadResult.segments, constraints: constraints),
+    graph: compiler.compile(
+      loadResult.segments,
+      constraints: constraints,
+      roadLoadResult: constraints == null ? null : loadResult,
+    ),
     sourceContract: loadResult.sourceContract,
     pageCount: loadResult.pageCount,
     sourceFeatureCount: loadResult.segments.length,
