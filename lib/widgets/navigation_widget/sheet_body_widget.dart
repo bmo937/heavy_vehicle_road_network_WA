@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:roads_map/models/menu_assets_notifier.riverpod.dart';
 import 'package:roads_map/providers/on_feature_tapped.riverpod.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
 import 'package:roads_map/widgets/feature_display/feature_display_providers.dart';
 import 'package:roads_map/widgets/feature_display/feature_tapped_display.dart';
 import 'package:roads_map/widgets/feature_menu/points_of_interest_menu.dart';
@@ -27,7 +28,6 @@ class SheetBodyWidget extends ConsumerStatefulWidget {
 class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
     with SingleTickerProviderStateMixin {
   TabController? _tabController;
-  bool _routeOpened = false;
   BoxController get boxController => ref.read(boxControllerProvider);
   @override
   void initState() {
@@ -271,7 +271,7 @@ class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
   @override
   Widget build(BuildContext context) {
     final selectedIndex = ref.watch(selectedIndexProvider);
-    if (selectedIndex == 6) _routeOpened = true;
+    final routeOpened = ref.watch(routePlanningOpenedProvider);
     final tappedFeature = ref.watch(featureTapStateProvider);
     final showFeatureDetails = ref.watch(showFeatureDetailsProvider);
     final menuAssets = ref.watch(menuAssetsNotifierProvider);
@@ -316,7 +316,7 @@ class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
         _buildTabView(menuAssets, maxHeight),
         SizedBox(
           height: maxHeight * 0.85,
-          child: _routeOpened
+          child: routeOpened
               ? const RoutePlanningWidget()
               : const SizedBox.shrink(),
         ),

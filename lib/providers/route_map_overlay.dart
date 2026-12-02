@@ -108,8 +108,9 @@ class RouteMapOverlay {
 
   static Future<void> frameRoute(
     MapLibreMapController controller,
-    List<SourceCoordinate> geometry,
-  ) async {
+    List<SourceCoordinate> geometry, {
+    double bottomPadding = 50,
+  }) async {
     if (geometry.isEmpty) return;
     var south = geometry.first.latitude;
     var north = south;
@@ -122,20 +123,20 @@ class RouteMapOverlay {
       east = math.max(east, point.longitude);
     }
     if (south == north && west == east) {
-      await controller.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(south, west), 14),
-      );
-    } else {
-      await controller.animateCamera(
-        CameraUpdate.newLatLngBounds(
-          LatLngBounds(
-              southwest: LatLng(south, west), northeast: LatLng(north, east)),
-          left: 50,
-          top: 50,
-          right: 50,
-          bottom: 50,
-        ),
-      );
+      south = math.max(-90, south - 0.001);
+      north = math.min(90, north + 0.001);
+      west = math.max(-180, west - 0.001);
+      east = math.min(180, east + 0.001);
     }
+    await controller.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+            southwest: LatLng(south, west), northeast: LatLng(north, east)),
+        left: 25,
+        top: 25,
+        right: 25,
+        bottom: bottomPadding,
+      ),
+    );
   }
 }

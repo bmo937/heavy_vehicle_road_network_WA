@@ -16,6 +16,7 @@ import 'package:roads_map/providers/map_style_restoration.dart';
 import 'package:roads_map/providers/map_utilities.dart';
 import 'package:roads_map/providers/network_refresh_coordinator.dart';
 import 'package:roads_map/providers/route_map_overlay.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
 import 'package:roads_map/features/navigation/application/state/route_state.dart';
 import 'package:roads_map/features/navigation/application/state/routing_providers.dart';
 import 'package:roads_map/utils/map_style_service.riverpod.dart';
@@ -171,9 +172,10 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
         _applicationRestorationSteps(controller, ref));
     if (outcome != StyleRestorationOutcome.superseded &&
         mounted &&
-        identical(controller, mapController)) {
+        identical(controller, mapController) &&
+        ref.read(routePlanningOpenedProvider)) {
       final route = ref.read(routeProvider);
-      if (route is RouteSuccess) await updateRouteOverlay(ref, route);
+      if (route is RouteSuccess) await updateRouteOverlay(context, ref, route);
     }
   }
 
@@ -200,17 +202,20 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
           required: false),
       StyleRestorationStep(
           'route overlay',
-          (run) => _routeOverlay.update(
-                controller,
-                () => ref.read(routeProvider),
-                isCurrent: () =>
-                    run.isCurrent && identical(controller, mapController),
-              ),
+          (run) => !ref.read(routePlanningOpenedProvider)
+              ? Future.value(true)
+              : _routeOverlay.update(
+                  controller,
+                  () => ref.read(routeProvider),
+                  isCurrent: () =>
+                      run.isCurrent && identical(controller, mapController),
+                ),
           required: false),
     ];
   }
 
-  Future<void> updateRouteOverlay(WidgetRef ref, RouteState route) async {
+  Future<void> updateRouteOverlay(
+      BuildContext context, WidgetRef ref, RouteState route) async {
     final controller = mapController;
     if (!styleLoaded || controller == null) return;
     final generation = _styleGeneration;
@@ -226,10 +231,16 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
     );
     if (updated &&
         current() &&
+        context.mounted &&
         route is RouteSuccess &&
         identical(ref.read(routeProvider), route)) {
       try {
-        await RouteMapOverlay.frameRoute(controller, route.result.geometry);
+        final screenHeight = MediaQuery.sizeOf(context).height;
+        final sheetHeight =
+            screenHeight * (ref.read(selectedIndexProvider) == 6 ? 0.65 : 0.12);
+        // The sliding sheet already applies half its height as map insets.
+        await RouteMapOverlay.frameRoute(controller, route.result.geometry,
+            bottomPadding: sheetHeight / 2 + 16);
       } catch (error) {
         debugPrint('Could not frame route: ${error.runtimeType}');
       }

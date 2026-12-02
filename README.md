@@ -147,7 +147,7 @@ Graph state changes reset route state and cancel pending calculations.
 ### Planning a route
 
 Open **Plan route** in the map navigation bar and enter start and destination
-as WGS84 `latitude, longitude` coordinates. The road graph loads automatically;
+as WGS84 `latitude, longitude` coordinates. Opening the planner loads the road graph;
 calculate to display the shortest-distance route and its distance. If roads are
 still loading, calculate again when loading finishes. Loading failures can be
 retried, and editing either coordinate or clearing the route removes the

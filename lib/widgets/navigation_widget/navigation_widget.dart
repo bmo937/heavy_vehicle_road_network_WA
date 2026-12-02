@@ -6,15 +6,18 @@ import 'package:roads_map/models/menu_helpers.dart';
 import 'package:roads_map/providers/map_page_notifier.riverpod.dart';
 import 'package:roads_map/providers/network_selection_provider.riverpod.dart';
 import 'package:roads_map/providers/on_feature_tapped.riverpod.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
 import 'package:roads_map/utils/icons.riverpod.dart';
 import 'package:roads_map/widgets/feature_display/feature_display_providers.dart';
 import 'package:roads_map/widgets/map_page.dart';
 import 'package:roads_map/widgets/navigation_widget/sheet_body_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/sliding_box_widget.dart';
 
+export 'package:roads_map/providers/navigation_ui_state.dart'
+    show selectedIndexProvider;
+
 // Create providers for the navigational state
 final boxControllerProvider = Provider<BoxController>((ref) => BoxController());
-final selectedIndexProvider = StateProvider<int>((ref) => 0);
 final showAllLayersProvider = StateProvider<bool>((ref) => true);
 final textControllerProvider =
     StateProvider<TextEditingController>((ref) => TextEditingController());
@@ -141,6 +144,8 @@ class NavigationWidget extends HookConsumerWidget {
                           .clearTappedFeature();
                       ref.read(showFeatureDetailsProvider.notifier).state =
                           false;
+                      ref.read(routePlanningOpenedProvider.notifier).state =
+                          true;
                       ref.read(selectedIndexProvider.notifier).state = 6;
                       controller.openBox();
                     },

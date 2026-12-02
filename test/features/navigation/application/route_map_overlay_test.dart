@@ -14,6 +14,13 @@ class _Map extends Fake implements MapLibreMapController {
   final layers = <String>{};
   Map<String, dynamic>? data;
   Completer<void>? sourceGate;
+  CameraUpdate? cameraUpdate;
+
+  @override
+  Future<bool?> animateCamera(CameraUpdate update, {Duration? duration}) async {
+    cameraUpdate = update;
+    return true;
+  }
 
   @override
   Future<List<String>> getSourceIds() async {
@@ -134,5 +141,21 @@ void main() {
     expect(await first, isTrue);
     expect(await reset, isTrue);
     expect(map.data!['features'], isEmpty);
+  });
+
+  test('camera fitting reserves sheet space, including for a point', () async {
+    final map = _Map();
+    await RouteMapOverlay.frameRoute(map, _route().result.geometry,
+        bottomPadding: 240);
+    final bounds = map.cameraUpdate!.toJson() as List;
+    expect(bounds.first, 'newLatLngBounds');
+    expect(bounds.last, 240);
+    await RouteMapOverlay.frameRoute(
+        map, _route(samePoint: true).result.geometry,
+        bottomPadding: 240);
+    final pointBounds = map.cameraUpdate!.toJson() as List;
+    expect(pointBounds.first, 'newLatLngBounds');
+    expect(pointBounds.last, 240);
+    expect(pointBounds[1][0], isNot(pointBounds[1][1]));
   });
 }
