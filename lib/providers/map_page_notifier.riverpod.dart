@@ -15,6 +15,10 @@ import 'package:roads_map/providers/map_provider_state.dart';
 import 'package:roads_map/providers/map_style_restoration.dart';
 import 'package:roads_map/providers/map_utilities.dart';
 import 'package:roads_map/providers/network_refresh_coordinator.dart';
+import 'package:roads_map/providers/route_map_overlay.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
+import 'package:roads_map/features/navigation/application/state/route_state.dart';
+import 'package:roads_map/features/navigation/application/state/routing_providers.dart';
 import 'package:roads_map/utils/map_style_service.riverpod.dart';
 import 'package:roads_map/utils/marker_utilities.riverpod.dart';
 
@@ -73,6 +77,22 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
       MapLayerManager(_refreshCoordinator);
   final MapStyleRestorationCoordinator _restoration =
       MapStyleRestorationCoordinator();
+  final RouteMapOverlay _routeOverlay = RouteMapOverlay();
+  int _styleGeneration = 0;
+  double _sheetPosition = 0;
+
+  double _sheetInset(double screenHeight) =>
+      screenHeight *
+      (navigationSheetMinFraction +
+          _sheetPosition *
+              (navigationSheetMaxFraction - navigationSheetMinFraction)) /
+      2;
+
+  void onNavigationSheetSlide(double position, double screenHeight) {
+    _sheetPosition = position;
+    mapController?.updateContentInsets(
+        EdgeInsets.only(bottom: _sheetInset(screenHeight)), true);
+  }
 
   @visibleForTesting
   NetworkRefreshCoordinator get refreshCoordinator => _refreshCoordinator;
@@ -139,6 +159,7 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
   void onStyleChangeBegan() {
     if (!mounted) return;
     _refreshCoordinator.invalidate('style change began');
+    _styleGeneration++;
     _restoration.invalidate();
     _controllerManager.markStyleUnavailable();
     if (state.isMapFullyLoaded || state.isMapRestorationFailed) {
@@ -157,17 +178,37 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
     _refreshCoordinator.invalidate('style reloaded');
 
     final controller = mapController;
-    if (controller == null || !_controllerManager.markStyleAvailable()) return;
+    if (controller == null) return;
+    final generation = _styleGeneration;
+    try {
+      await controller.updateContentInsets(EdgeInsets.only(
+          bottom: _sheetInset(MediaQuery.sizeOf(context).height)));
+    } catch (error) {
+      debugPrint('Could not restore map insets: ${error.runtimeType}');
+    }
+    if (!mounted ||
+        !context.mounted ||
+        generation != _styleGeneration ||
+        !identical(controller, mapController)) {
+      return;
+    }
+    if (!_controllerManager.markStyleAvailable()) return;
     // Mark the style load time to prevent double-loading from camera idle.
     _cameraHandler.markStyleLoaded();
 
-    await restoreApplicationMapState(
+    final outcome = await restoreApplicationMapState(
         _applicationRestorationSteps(controller, ref));
+    if (outcome != StyleRestorationOutcome.superseded &&
+        mounted &&
+        identical(controller, mapController) &&
+        ref.read(routePlanningOpenedProvider)) {
+      final route = ref.read(routeProvider);
+      if (route is RouteSuccess) await updateRouteOverlay(context, ref, route);
+    }
   }
 
   /// Ordered steps that rebuild application-owned MapLibre state for [controller]
-  /// from existing application state. New overlays (e.g. a future route layer)
-  /// are restored by appending a step here; order follows dependencies.
+  /// from existing application state; order follows dependencies.
   List<StyleRestorationStep> _applicationRestorationSteps(
       MapLibreMapController controller, WidgetRef ref) {
     return [
@@ -187,7 +228,47 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
           (run) => _layerManager.restoreSelectedOverlays(ref, controller,
               isCurrent: () => run.isCurrent),
           required: false),
+      StyleRestorationStep(
+          'route overlay',
+          (run) => !ref.read(routePlanningOpenedProvider)
+              ? Future.value(true)
+              : _routeOverlay.update(
+                  controller,
+                  () => ref.read(routeProvider),
+                  isCurrent: () =>
+                      run.isCurrent && identical(controller, mapController),
+                ),
+          required: false),
     ];
+  }
+
+  Future<void> updateRouteOverlay(
+      BuildContext context, WidgetRef ref, RouteState route) async {
+    final controller = mapController;
+    if (!styleLoaded || controller == null) return;
+    final generation = _styleGeneration;
+    bool current() =>
+        mounted &&
+        styleLoaded &&
+        generation == _styleGeneration &&
+        identical(controller, mapController);
+    final updated = await _routeOverlay.update(
+      controller,
+      () => ref.read(routeProvider),
+      isCurrent: current,
+    );
+    if (updated &&
+        current() &&
+        context.mounted &&
+        route is RouteSuccess &&
+        identical(ref.read(routeProvider), route)) {
+      try {
+        await RouteMapOverlay.frameRoute(controller, route.result.geometry,
+            bottomPadding: _sheetInset(MediaQuery.sizeOf(context).height) + 16);
+      } catch (error) {
+        debugPrint('Could not frame route: ${error.runtimeType}');
+      }
+    }
   }
 
   /// Runs a restoration of the current style. Marks the map fully loaded only

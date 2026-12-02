@@ -6,15 +6,18 @@ import 'package:roads_map/models/menu_helpers.dart';
 import 'package:roads_map/providers/map_page_notifier.riverpod.dart';
 import 'package:roads_map/providers/network_selection_provider.riverpod.dart';
 import 'package:roads_map/providers/on_feature_tapped.riverpod.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
 import 'package:roads_map/utils/icons.riverpod.dart';
 import 'package:roads_map/widgets/feature_display/feature_display_providers.dart';
 import 'package:roads_map/widgets/map_page.dart';
 import 'package:roads_map/widgets/navigation_widget/sheet_body_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/sliding_box_widget.dart';
 
+export 'package:roads_map/providers/navigation_ui_state.dart'
+    show selectedIndexProvider;
+
 // Create providers for the navigational state
 final boxControllerProvider = Provider<BoxController>((ref) => BoxController());
-final selectedIndexProvider = StateProvider<int>((ref) => 0);
 final showAllLayersProvider = StateProvider<bool>((ref) => true);
 final textControllerProvider =
     StateProvider<TextEditingController>((ref) => TextEditingController());
@@ -28,10 +31,8 @@ class NavigationWidget extends HookConsumerWidget {
   Widget buildBox(
       BoxController boxController, WidgetRef ref, BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
-    final minHeight =
-        screenHeight * 0.12; // Height for the header/collapsed state
-    final maxHeight = screenHeight *
-        0.65; // Stable maxHeight to prevent bounce during animation
+    final minHeight = screenHeight * navigationSheetMinFraction;
+    final maxHeight = screenHeight * navigationSheetMaxFraction;
     final textController = ref.watch(textControllerProvider);
 
     return SlidingBox(
@@ -53,17 +54,9 @@ class NavigationWidget extends HookConsumerWidget {
       collapsedBody: buildSheetHeader(context, ref),
       body: SheetBodyWidget(),
       onBoxSlide: (value) {
-        final mapPageController =
-            ref.read(mapPageNotifierProvider.notifier).mapController;
-        if (mapPageController != null) {
-          final availableHeight = maxHeight - minHeight;
-          final pixelValue = (value * availableHeight + minHeight) / 2;
-
-          mapPageController.updateContentInsets(
-            EdgeInsets.only(bottom: pixelValue),
-            true,
-          );
-        }
+        ref
+            .read(mapPageNotifierProvider.notifier)
+            .onNavigationSheetSlide(value, screenHeight);
       },
       onBoxClose: () {
         // Handle sliding position if needed
@@ -133,16 +126,33 @@ class NavigationWidget extends HookConsumerWidget {
                           'Search button pressed - opening location search');
                     },
                     icon: const Icon(Icons.search)),
-                GestureDetector(
-                    onTap: () {
-                      ref.read(selectedIndexProvider.notifier).state =
-                          1; // Default to Road Networks tab
-                      ref.read(activeTabIndexProvider.notifier).state =
-                          0; // First tab
+                IconButton.filled(
+                    tooltip: 'Plan route',
+                    onPressed: () {
+                      ref
+                          .read(featureTapStateProvider.notifier)
+                          .clearTappedFeature();
+                      ref.read(showFeatureDetailsProvider.notifier).state =
+                          false;
+                      ref.read(routePlanningOpenedProvider.notifier).state =
+                          true;
+                      ref.read(selectedIndexProvider.notifier).state = 6;
                       controller.openBox();
                     },
-                    child: Text(networkLayerSelection ?? 'Map Navigation',
-                        style: Theme.of(context).textTheme.titleLarge)),
+                    icon: const Icon(Icons.route)),
+                Expanded(
+                    child: GestureDetector(
+                        onTap: () {
+                          ref.read(selectedIndexProvider.notifier).state =
+                              1; // Default to Road Networks tab
+                          ref.read(activeTabIndexProvider.notifier).state =
+                              0; // First tab
+                          controller.openBox();
+                        },
+                        child: Text(networkLayerSelection ?? 'Map Navigation',
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge))),
                 IconButton.filled(
                     onPressed: () {
                       ref.read(selectedIndexProvider.notifier).state = 4;

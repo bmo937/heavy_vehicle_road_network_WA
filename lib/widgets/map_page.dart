@@ -5,8 +5,11 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:roads_map/providers/map_page_notifier.riverpod.dart';
 import 'package:roads_map/providers/network_selection_provider.riverpod.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
 import 'package:roads_map/utils/app_themes.riverpod.dart';
 import 'package:roads_map/utils/map_style_service.riverpod.dart';
+import 'package:roads_map/features/navigation/application/state/route_state.dart';
+import 'package:roads_map/features/navigation/application/state/routing_providers.dart';
 
 class MapPage extends HookConsumerWidget {
   const MapPage({super.key});
@@ -15,6 +18,11 @@ class MapPage extends HookConsumerWidget {
     final mapPageProvider = ref.read(mapPageNotifierProvider.notifier);
     final currentStyleUrl = ref.watch(
         mapThemeProvider); // Listen for theme changes and trigger map rebuild
+    if (ref.watch(routePlanningOpenedProvider)) {
+      ref.listen<RouteState>(routeProvider, (previous, next) {
+        mapPageProvider.updateRouteOverlay(context, ref, next);
+      });
+    }
     ref.listen<String>(mapThemeProvider, (previous, next) {
       if (previous != null && previous != next) {
         debugPrint('🎨 MAP THEME CHANGED: $previous -> $next');

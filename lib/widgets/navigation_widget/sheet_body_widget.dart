@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:roads_map/models/menu_assets_notifier.riverpod.dart';
 import 'package:roads_map/providers/on_feature_tapped.riverpod.dart';
+import 'package:roads_map/providers/navigation_ui_state.dart';
 import 'package:roads_map/widgets/feature_display/feature_display_providers.dart';
 import 'package:roads_map/widgets/feature_display/feature_tapped_display.dart';
 import 'package:roads_map/widgets/feature_menu/points_of_interest_menu.dart';
@@ -9,6 +10,7 @@ import 'package:roads_map/widgets/feature_menu/road_networks_menu.dart';
 import 'package:roads_map/widgets/location_search_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/content_measurement_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/navigation_widget.dart';
+import 'package:roads_map/widgets/navigation_widget/route_planning_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/sliding_box_widget.dart';
 import 'package:roads_map/widgets/settings_page.dart';
 
@@ -262,12 +264,14 @@ class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
     if (hasFeatureTapped && showFeatureDetails) return 0;
     if (selectedIndex == 4) return 1; // Settings
     if (selectedIndex == 5) return 2; // Location search
+    if (selectedIndex == 6) return 4; // Route planning
     return 3; // Tab view (default for selectedIndex 1 and 2)
   }
 
   @override
   Widget build(BuildContext context) {
     final selectedIndex = ref.watch(selectedIndexProvider);
+    final routeOpened = ref.watch(routePlanningOpenedProvider);
     final tappedFeature = ref.watch(featureTapStateProvider);
     final showFeatureDetails = ref.watch(showFeatureDetailsProvider);
     final menuAssets = ref.watch(menuAssetsNotifierProvider);
@@ -310,6 +314,12 @@ class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
 
         // Index 3: Tab view (Road Networks & POI)
         _buildTabView(menuAssets, maxHeight),
+        SizedBox(
+          height: maxHeight * 0.85,
+          child: routeOpened
+              ? const RoutePlanningWidget()
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
