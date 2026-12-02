@@ -129,6 +129,26 @@ at an exact node. Unconstrained callers need no context. The existing
 metadata; its route results are not bridge- or turn-compliant. No automatic
 source association is included.
 
+### Application state
+
+`roadGraphProvider` and `routeProvider`
+(`lib/features/navigation/application/state/routing_providers.dart`) expose the
+routing stack through Riverpod. `roadGraphProvider` loads the layer-78 graph
+once through `MainRoadsRoadGraphLoader` and yields `RoadGraphLoading`,
+`RoadGraphReady` (compiled result plus one shared `RoutingEngine`) or
+`RoadGraphFailure` (original error retained; `reload()` retries).
+`routeProvider.notifier.calculate(RouteRequest)` passes the request unchanged
+to that engine and yields `RouteIdle`, `RouteCalculating`, `RouteSuccess`,
+`RouteFailure` (typed `RouteFailureException`), `RouteGraphUnavailable` (graph
+not ready; no routing attempted) or `RouteUnexpectedError`. The loader and
+engine factory are replaceable via `roadGraphSourceProvider` and
+`routingEngineFactoryProvider`, so tests need no network.
+
+The production graph carries no Tandem Drive constraints because verified
+bridge/intersection-to-graph bindings are not available. Requests with a
+`RoutingConstraintContext` therefore fail with a typed `invalidRequest` rather
+than routing unconstrained.
+
 ### Known limitation: mixed-revision retrieval
 
 Layer 78 and each Tandem Drive constraint layer are retrieved with one or more
