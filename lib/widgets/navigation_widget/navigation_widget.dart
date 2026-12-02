@@ -133,16 +133,31 @@ class NavigationWidget extends HookConsumerWidget {
                           'Search button pressed - opening location search');
                     },
                     icon: const Icon(Icons.search)),
-                GestureDetector(
-                    onTap: () {
-                      ref.read(selectedIndexProvider.notifier).state =
-                          1; // Default to Road Networks tab
-                      ref.read(activeTabIndexProvider.notifier).state =
-                          0; // First tab
+                IconButton.filled(
+                    tooltip: 'Plan route',
+                    onPressed: () {
+                      ref
+                          .read(featureTapStateProvider.notifier)
+                          .clearTappedFeature();
+                      ref.read(showFeatureDetailsProvider.notifier).state =
+                          false;
+                      ref.read(selectedIndexProvider.notifier).state = 6;
                       controller.openBox();
                     },
-                    child: Text(networkLayerSelection ?? 'Map Navigation',
-                        style: Theme.of(context).textTheme.titleLarge)),
+                    icon: const Icon(Icons.route)),
+                Expanded(
+                    child: GestureDetector(
+                        onTap: () {
+                          ref.read(selectedIndexProvider.notifier).state =
+                              1; // Default to Road Networks tab
+                          ref.read(activeTabIndexProvider.notifier).state =
+                              0; // First tab
+                          controller.openBox();
+                        },
+                        child: Text(networkLayerSelection ?? 'Map Navigation',
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge))),
                 IconButton.filled(
                     onPressed: () {
                       ref.read(selectedIndexProvider.notifier).state = 4;

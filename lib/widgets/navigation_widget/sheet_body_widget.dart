@@ -9,6 +9,7 @@ import 'package:roads_map/widgets/feature_menu/road_networks_menu.dart';
 import 'package:roads_map/widgets/location_search_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/content_measurement_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/navigation_widget.dart';
+import 'package:roads_map/widgets/navigation_widget/route_planning_widget.dart';
 import 'package:roads_map/widgets/navigation_widget/sliding_box_widget.dart';
 import 'package:roads_map/widgets/settings_page.dart';
 
@@ -26,6 +27,7 @@ class SheetBodyWidget extends ConsumerStatefulWidget {
 class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
     with SingleTickerProviderStateMixin {
   TabController? _tabController;
+  bool _routeOpened = false;
   BoxController get boxController => ref.read(boxControllerProvider);
   @override
   void initState() {
@@ -262,12 +264,14 @@ class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
     if (hasFeatureTapped && showFeatureDetails) return 0;
     if (selectedIndex == 4) return 1; // Settings
     if (selectedIndex == 5) return 2; // Location search
+    if (selectedIndex == 6) return 4; // Route planning
     return 3; // Tab view (default for selectedIndex 1 and 2)
   }
 
   @override
   Widget build(BuildContext context) {
     final selectedIndex = ref.watch(selectedIndexProvider);
+    if (selectedIndex == 6) _routeOpened = true;
     final tappedFeature = ref.watch(featureTapStateProvider);
     final showFeatureDetails = ref.watch(showFeatureDetailsProvider);
     final menuAssets = ref.watch(menuAssetsNotifierProvider);
@@ -310,6 +314,12 @@ class _SheetBodyWidgetState extends ConsumerState<SheetBodyWidget>
 
         // Index 3: Tab view (Road Networks & POI)
         _buildTabView(menuAssets, maxHeight),
+        SizedBox(
+          height: maxHeight * 0.85,
+          child: _routeOpened
+              ? const RoutePlanningWidget()
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }
