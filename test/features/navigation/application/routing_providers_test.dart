@@ -18,27 +18,27 @@ import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_
 import '../routing/routing_test_support.dart';
 
 MainRoadsRoadGraphResult _result(RoadGraph graph) => MainRoadsRoadGraphResult(
-  graph: graph,
-  sourceContract: MainRoadsNetworkSourceContract(
-    serviceUrl: 'test://service',
-    layerId: mainRoadsNetworkLayerId,
-    layerName: mainRoadsNetworkLayerName,
-    sourceWkid: 4283,
-    sourceLatestWkid: null,
-    requestedOutputWkid: 4326,
-    retrievedAt: DateTime.utc(2024),
-    datumTransformationRequested: false,
-    datumTransformation: null,
-  ),
-  pageCount: 1,
-  sourceFeatureCount: 2,
-);
+      graph: graph,
+      sourceContract: MainRoadsNetworkSourceContract(
+        serviceUrl: 'test://service',
+        layerId: mainRoadsNetworkLayerId,
+        layerName: mainRoadsNetworkLayerName,
+        sourceWkid: 4283,
+        sourceLatestWkid: null,
+        requestedOutputWkid: 4326,
+        retrievedAt: DateTime.utc(2024),
+        datumTransformationRequested: false,
+        datumTransformation: null,
+      ),
+      pageCount: 1,
+      sourceFeatureCount: 2,
+    );
 
 RouteRequest _request({RoutingConstraintContext? context}) => RouteRequest(
-  start: east(0),
-  destination: east(2),
-  constraintContext: context,
-);
+      start: east(0),
+      destination: east(2),
+      constraintContext: context,
+    );
 
 ProviderContainer _container({
   required RoadGraphSource source,
@@ -120,6 +120,43 @@ void main() {
       expect(container.read(roadGraphProvider), isA<RoadGraphLoading>());
       await _settle();
       expect(container.read(roadGraphProvider), isA<RoadGraphReady>());
+    });
+
+    test('same-turn reloads start only the latest source load', () async {
+      var loads = 0;
+      final result = _result(lineGraph());
+      final container = _container(
+        source: () async {
+          loads++;
+          return result;
+        },
+      );
+      final notifier = container.read(roadGraphProvider.notifier);
+      notifier.reload();
+      notifier.reload();
+
+      expect(loads, 0);
+      await _settle();
+
+      expect(loads, 1);
+      expect((container.read(roadGraphProvider) as RoadGraphReady).result,
+          same(result));
+    });
+
+    test('disposing before the initial yield does not start a load', () async {
+      var loads = 0;
+      final container = _container(
+        source: () async {
+          loads++;
+          return _result(lineGraph());
+        },
+      );
+      container.read(roadGraphProvider);
+      container.dispose();
+
+      await _settle();
+
+      expect(loads, 0);
     });
   });
 
@@ -249,6 +286,26 @@ void main() {
 
       final success = container.read(routeProvider) as RouteSuccess;
       expect(success.result.request, same(second));
+    });
+
+    test('rebuild invalidates an in-flight calculation', () async {
+      final result = RoutingEngine(lineGraph()).route(_request());
+      final engine = _RecordingEngine((_) => result);
+      final container = await readyContainer(engineFactory: (_) => engine);
+      final notifier = container.read(routeProvider.notifier);
+
+      final pending = notifier.calculate(_request());
+      expect(container.read(routeProvider), isA<RouteCalculating>());
+      expect(container.refresh(routeProvider), isA<RouteIdle>());
+      expect(container.read(routeProvider.notifier), same(notifier));
+      await pending;
+
+      expect(container.read(routeProvider), isA<RouteIdle>());
+      expect(engine.requests, isEmpty);
+
+      await notifier.calculate(_request());
+      expect(container.read(routeProvider), isA<RouteSuccess>());
+      expect(engine.requests, hasLength(1));
     });
   });
 

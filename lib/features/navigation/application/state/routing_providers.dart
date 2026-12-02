@@ -37,8 +37,7 @@ final roadGraphSourceProvider = Provider<RoadGraphSource>((ref) {
 });
 
 final routingEngineFactoryProvider = Provider<RoutingEngineFactory>(
-  (ref) =>
-      (result) => result.createRoutingEngine(),
+  (ref) => (result) => result.createRoutingEngine(),
 );
 
 /// Loads the graph once on first read and keeps one engine for the app.
@@ -67,6 +66,7 @@ class RoadGraphNotifier extends Notifier<RoadGraphState> {
     final RoadGraphState next;
     // Never publish state synchronously from within build().
     await Future<void>.microtask(() {});
+    if (_disposed || generation != _generation) return;
     try {
       final result = await ref.read(roadGraphSourceProvider)();
       if (_disposed || generation != _generation) return;
@@ -94,6 +94,7 @@ class RouteController extends Notifier<RouteState> {
 
   @override
   RouteState build() {
+    _generation++;
     _disposed = false;
     ref.onDispose(() => _disposed = true);
     return const RouteIdle();
