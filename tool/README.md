@@ -30,7 +30,12 @@ nodes even when their dots are sampled. The selected node's first 12 outgoing
 directed edges and source road metadata are shown in the side panel; edge
 eligibility alone does not establish that a turn is permitted. The
 route can fail for disconnected or restricted endpoints; no automatic topology
-joins are made.
+joins are made. Before routing, the tool checks that the engine's coordinate
+snap attaches each endpoint to the selected node ID. If it snaps to a different
+node or an edge interior (for example at coincident disconnected nodes or
+crossing geometry), the tool reports an ambiguous snap rather than showing a
+misleading route. A point with no match is also reported as a failure. This
+check does not join roads or change how the routing engine snaps.
 
 The synthetic graph, coordinates, bridge and turn are invented. The bridge
 blocks BC in networks 3–10 unless the synthetic condition switch is on. The

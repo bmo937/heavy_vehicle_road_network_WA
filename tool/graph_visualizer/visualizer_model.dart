@@ -1,4 +1,6 @@
 import 'package:roads_map/features/navigation/application/routing/geo_math.dart';
+import 'package:roads_map/features/navigation/application/routing/road_position_snapper.dart';
+import 'package:roads_map/features/navigation/application/routing/route_anchors.dart';
 import 'package:roads_map/features/navigation/application/routing/routing_engine.dart';
 import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_graph.dart';
@@ -60,22 +62,54 @@ class VisualizerModel {
             ));
   }
 
-  RouteResult route(
-          RoadNode start, RoadNode end, int network, bool satisfied) =>
-      engine.route(
-        RouteRequest(
-          start: SourceCoordinate(
-            latitude: start.latitude,
-            longitude: start.longitude,
-          ),
-          destination: SourceCoordinate(
-            latitude: end.latitude,
-            longitude: end.longitude,
-          ),
-          policy: policy(network),
-          constraintContext: context(network, satisfied),
-        ),
-      );
+  RouteResult route(RoadNode start, RoadNode end, int network, bool satisfied) {
+    final request = RouteRequest(
+      start: SourceCoordinate(
+        latitude: start.latitude,
+        longitude: start.longitude,
+      ),
+      destination: SourceCoordinate(
+        latitude: end.latitude,
+        longitude: end.longitude,
+      ),
+      policy: policy(network),
+      constraintContext: context(network, satisfied),
+    );
+    final snapper = RoadPositionSnapper(engine.spatialIndex);
+    final startSnap = snapper
+        .snap(
+          request.start,
+          maxDistanceMetres: request.maxSnapDistanceMetres,
+        )
+        .position;
+    final endSnap = snapper
+        .snap(
+          request.destination,
+          maxDistanceMetres: request.maxSnapDistanceMetres,
+        )
+        .position;
+    if (startSnap == null) {
+      throw StateError('Selected start node ${start.id} could not be snapped.');
+    }
+    if (endSnap == null) {
+      throw StateError(
+          'Selected destination node ${end.id} could not be snapped.');
+    }
+    final anchors = RouteAnchors.build(engine.spatialIndex, startSnap, endSnap);
+    void requireSelectedNode(
+        String endpoint, RoadNode selected, String? actual) {
+      if (actual != selected.id) {
+        throw StateError(
+          'Ambiguous snap for selected $endpoint node ${selected.id}: '
+          '${actual == null ? 'snapped to edge interior' : 'snapped to node $actual'}.',
+        );
+      }
+    }
+
+    requireSelectedNode('start', start, anchors.startNodeId);
+    requireSelectedNode('destination', end, anchors.destinationNodeId);
+    return engine.route(request);
+  }
 }
 
 /// Entirely invented geometry and restrictions; never attached to live data.
