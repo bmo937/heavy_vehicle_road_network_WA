@@ -116,10 +116,14 @@ class RouteController extends Notifier<RouteState> {
     await Future<void>.delayed(Duration.zero);
     if (_disposed || generation != _generation) return;
     try {
-      state = RouteSuccess(graphState.engine.route(request));
+      final result = graphState.engine.route(request);
+      if (_disposed || generation != _generation) return;
+      state = RouteSuccess(result);
     } on RouteFailureException catch (failure) {
+      if (_disposed || generation != _generation) return;
       state = RouteFailure(request, failure);
     } catch (error, stackTrace) {
+      if (_disposed || generation != _generation) return;
       state = RouteUnexpectedError(request, error, stackTrace);
     }
   }
