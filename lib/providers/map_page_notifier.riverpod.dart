@@ -79,6 +79,20 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
       MapStyleRestorationCoordinator();
   final RouteMapOverlay _routeOverlay = RouteMapOverlay();
   int _styleGeneration = 0;
+  double _sheetPosition = 0;
+
+  double _sheetInset(double screenHeight) =>
+      screenHeight *
+      (navigationSheetMinFraction +
+          _sheetPosition *
+              (navigationSheetMaxFraction - navigationSheetMinFraction)) /
+      2;
+
+  void onNavigationSheetSlide(double position, double screenHeight) {
+    _sheetPosition = position;
+    mapController?.updateContentInsets(
+        EdgeInsets.only(bottom: _sheetInset(screenHeight)), true);
+  }
 
   @visibleForTesting
   NetworkRefreshCoordinator get refreshCoordinator => _refreshCoordinator;
@@ -164,7 +178,22 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
     _refreshCoordinator.invalidate('style reloaded');
 
     final controller = mapController;
-    if (controller == null || !_controllerManager.markStyleAvailable()) return;
+    if (controller == null) return;
+    final generation = _styleGeneration;
+    try {
+      await controller.updateContentInsets(EdgeInsets.only(
+          bottom: _sheetInset(MediaQuery.sizeOf(context).height)));
+    } catch (error) {
+      debugPrint('Could not restore map insets: ${error.runtimeType}');
+      return;
+    }
+    if (!mounted ||
+        !context.mounted ||
+        generation != _styleGeneration ||
+        !identical(controller, mapController)) {
+      return;
+    }
+    if (!_controllerManager.markStyleAvailable()) return;
     // Mark the style load time to prevent double-loading from camera idle.
     _cameraHandler.markStyleLoaded();
 
@@ -235,12 +264,8 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
         route is RouteSuccess &&
         identical(ref.read(routeProvider), route)) {
       try {
-        final screenHeight = MediaQuery.sizeOf(context).height;
-        final sheetHeight =
-            screenHeight * (ref.read(selectedIndexProvider) == 6 ? 0.65 : 0.12);
-        // The sliding sheet already applies half its height as map insets.
         await RouteMapOverlay.frameRoute(controller, route.result.geometry,
-            bottomPadding: sheetHeight / 2 + 16);
+            bottomPadding: _sheetInset(MediaQuery.sizeOf(context).height) + 16);
       } catch (error) {
         debugPrint('Could not frame route: ${error.runtimeType}');
       }

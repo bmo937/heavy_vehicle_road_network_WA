@@ -31,10 +31,8 @@ class NavigationWidget extends HookConsumerWidget {
   Widget buildBox(
       BoxController boxController, WidgetRef ref, BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
-    final minHeight =
-        screenHeight * 0.12; // Height for the header/collapsed state
-    final maxHeight = screenHeight *
-        0.65; // Stable maxHeight to prevent bounce during animation
+    final minHeight = screenHeight * navigationSheetMinFraction;
+    final maxHeight = screenHeight * navigationSheetMaxFraction;
     final textController = ref.watch(textControllerProvider);
 
     return SlidingBox(
@@ -56,17 +54,9 @@ class NavigationWidget extends HookConsumerWidget {
       collapsedBody: buildSheetHeader(context, ref),
       body: SheetBodyWidget(),
       onBoxSlide: (value) {
-        final mapPageController =
-            ref.read(mapPageNotifierProvider.notifier).mapController;
-        if (mapPageController != null) {
-          final availableHeight = maxHeight - minHeight;
-          final pixelValue = (value * availableHeight + minHeight) / 2;
-
-          mapPageController.updateContentInsets(
-            EdgeInsets.only(bottom: pixelValue),
-            true,
-          );
-        }
+        ref
+            .read(mapPageNotifierProvider.notifier)
+            .onNavigationSheetSlide(value, screenHeight);
       },
       onBoxClose: () {
         // Handle sliding position if needed
