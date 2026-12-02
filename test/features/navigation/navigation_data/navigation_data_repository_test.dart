@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roads_map/features/navigation/application/navigation_data/navigation_data_repository.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_client.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_load_result.dart';
+import 'package:roads_map/features/navigation/source/main_roads/navigation_network_data.dart';
 import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_network.dart';
 
 import 'navigation_data_test_support.dart';
@@ -55,6 +57,116 @@ void main() {
 
       final again = await repository.load(network3);
       expect(again, same(await first));
+      expect(source.sourceCalls, hasLength(1));
+      expect(source.roadCalls, hasLength(1));
+    },
+  );
+
+  test(
+    'nested GeoJSON mutations cannot corrupt cached source datasets',
+    () async {
+      final inputs = [
+        for (var layer = 1; layer <= 4; layer++)
+          {
+            'type': 'FeatureCollection',
+            'features': [
+              {
+                ...sourceFeature(layer, 1),
+                'properties': {
+                  'OBJECTID': 1,
+                  'CONDITION': 'raw $layer',
+                  'details': {
+                    'values': [null, true, 2, 'unchanged'],
+                  },
+                },
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    [115.0, -32.0],
+                    [115.1, -32.1],
+                  ],
+                },
+              },
+            ],
+          },
+      ];
+      final collections = [
+        for (var i = 0; i < inputs.length; i++)
+          MainRoadsFeatureCollectionLoadResult(
+            featureCollection: inputs[i],
+            pageCount: 1,
+            expectedFeatureCount: 1,
+            retrievedFeatureCount: 1,
+            sourceContract: fakeContract(i + 1, 'source $i'),
+          ),
+      ];
+      final future = repository.load(network3);
+      await settle();
+      source.roadCalls.single.complete(fakeRoads());
+      await settle();
+      source.sourceCalls.single.done.complete(
+        NavigationConstraintSources(
+          bridges: collections[0],
+          intersections: collections[1],
+          withConditions: collections[2],
+          withoutConditions: collections[3],
+        ),
+      );
+      final data = await future;
+      final datasets = [
+        data.bridges,
+        data.intersections,
+        data.withConditions,
+        data.withoutConditions,
+      ];
+      for (var i = 0; i < datasets.length; i++) {
+        final dataset = datasets[i];
+        final collection = dataset.featureCollection;
+        final features = collection['features'] as List;
+        final feature = features.single as Map;
+        final properties = feature['properties'] as Map;
+        final details = properties['details'] as Map;
+        final values = details['values'] as List;
+        final geometry = feature['geometry'] as Map;
+        final coordinates = geometry['coordinates'] as List;
+        final point = coordinates.first as List;
+
+        expect(() => collection.clear(), throwsUnsupportedError);
+        expect(() => features.clear(), throwsUnsupportedError);
+        expect(() => feature.clear(), throwsUnsupportedError);
+        expect(
+            () => properties['CONDITION'] = 'changed', throwsUnsupportedError);
+        expect(() => details.clear(), throwsUnsupportedError);
+        expect(() => values.clear(), throwsUnsupportedError);
+        expect(() => geometry.clear(), throwsUnsupportedError);
+        expect(() => coordinates.clear(), throwsUnsupportedError);
+        expect(() => point[0] = 0.0, throwsUnsupportedError);
+
+        final originalFeatures = inputs[i]['features'] as List;
+        final originalFeature = originalFeatures.single as Map;
+        (originalFeature['properties'] as Map).clear();
+        final originalGeometry = originalFeature['geometry'] as Map;
+        final originalCoordinates = originalGeometry['coordinates'] as List;
+        (originalCoordinates.first as List)[0] = 0.0;
+        originalFeatures.clear();
+        inputs[i].clear();
+
+        expect(features, hasLength(1));
+        expect(properties['OBJECTID'], 1);
+        expect(properties['CONDITION'], 'raw ${i + 1}');
+        expect(values, [null, true, 2, 'unchanged']);
+        expect(coordinates, [
+          [115.0, -32.0],
+          [115.1, -32.1],
+        ]);
+        expect(dataset.expectedFeatureCount, 1);
+        expect(dataset.retrievedFeatureCount, 1);
+        expect(dataset.pageCount, 1);
+        expect(dataset.sourceContract, same(collections[i].sourceContract));
+      }
+
+      expect(await repository.load(network3), same(data));
+      expect(repository.cached(network3), same(data));
       expect(source.sourceCalls, hasLength(1));
       expect(source.roadCalls, hasLength(1));
     },

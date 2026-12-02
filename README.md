@@ -180,7 +180,9 @@ a truncated or failed page fails the whole retrieval.
   `NavigationNetworkData` keeps the road network and the Bridges, Intersections,
   With Conditions and Without Conditions datasets as separate **source**
   datasets, with each layer's `MainRoadsNetworkSourceContract` and the assembly
-  time. It is published only when every layer succeeded.
+  time. It is published only when every layer succeeded. Source GeoJSON is
+  recursively copied and frozen so callers cannot corrupt cached features,
+  properties or coordinates.
 - `NavigationDataRepository` is the session cache. It is keyed by
   `NavigationNetworkKey` (service, network, layer ids, output CRS, datum
   transformation, accepted source WKIDs), so Network 3 → 4 → 3 reuses Network 3.
