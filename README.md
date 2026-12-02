@@ -49,8 +49,7 @@ contract; coordinates from different contracts must not be joined by equality.
 and returns a `MainRoadsRoadGraphResult` holding the graph and the
 `MainRoadsNetworkSourceContract` of the data it was built from. Graphs are only
 compiled after a fully successful load; retrieval, CRS and parse failures
-propagate and never produce a partial or empty graph. UI integration remains
-out of scope.
+propagate and never produce a partial or empty graph.
 
 ### Routing core
 
@@ -144,6 +143,19 @@ not ready; no routing attempted) or `RouteUnexpectedError`. The loader and
 engine factory are replaceable via `roadGraphSourceProvider` and
 `routingEngineFactoryProvider`, so tests need no network.
 Graph state changes reset route state and cancel pending calculations.
+
+### Planning a route
+
+Open **Plan route** in the map navigation bar and enter start and destination
+as WGS84 `latitude, longitude` coordinates. The road graph loads automatically;
+calculate to display the shortest-distance route and its distance. If roads are
+still loading, calculate again when loading finishes. Loading failures can be
+retried, and editing either coordinate or clearing the route removes the
+previous result. The route is restored when the map style changes.
+
+This route uses the default distance policy, not the selected map network. It
+does **not** verify heavy-vehicle network eligibility, bridges, intersections,
+or other restrictions; do not treat it as an approved heavy-vehicle route.
 
 The production graph carries no Tandem Drive constraints because verified
 bridge/intersection-to-graph bindings are not available. Requests with a
