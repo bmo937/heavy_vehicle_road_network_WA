@@ -33,8 +33,13 @@ MainRoadsRoadGraphResult _graph() => MainRoadsRoadGraphResult(
     );
 
 class _ThrowingEngine extends Fake implements RoutingEngine {
+  int calls = 0;
+
   @override
-  RouteResult route(RouteRequest request) => throw StateError('unexpected');
+  RouteResult route(RouteRequest request) {
+    calls++;
+    throw StateError('unexpected');
+  }
 }
 
 Future<void> _enterEndpoints(WidgetTester tester,
@@ -97,6 +102,9 @@ void main() {
     expect(container.read(routeProvider), isA<RouteFailure>());
     expect(find.textContaining('Route failed ('), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+    await _tap(tester, 'Try again');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(container.read(routeProvider), isA<RouteFailure>());
     await tester.enterText(find.byType(TextFormField).at(1), '-31.9, 115.82');
     expect(container.read(routeProvider), isA<RouteIdle>());
   });
@@ -135,9 +143,10 @@ void main() {
   });
 
   testWidgets('unexpected errors offer retry', (tester) async {
+    final engine = _ThrowingEngine();
     final container = ProviderContainer(overrides: [
       roadGraphSourceProvider.overrideWithValue(() async => _graph()),
-      routingEngineFactoryProvider.overrideWithValue((_) => _ThrowingEngine()),
+      routingEngineFactoryProvider.overrideWithValue((_) => engine),
     ]);
     addTearDown(container.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -151,5 +160,8 @@ void main() {
     expect(container.read(routeProvider), isA<RouteUnexpectedError>());
     expect(find.text('Route calculation failed unexpectedly.'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+    await _tap(tester, 'Try again');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(engine.calls, 2);
   });
 }

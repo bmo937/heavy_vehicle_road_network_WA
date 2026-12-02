@@ -121,4 +121,18 @@ void main() {
     expect(await next, isTrue);
     expect(replacement.data!['features'], isEmpty);
   });
+
+  test('a reset during an in-flight update wins on the same style', () async {
+    final overlay = RouteMapOverlay();
+    final map = _Map()..sourceGate = Completer<void>();
+    RouteState state = _route();
+    final first = overlay.update(map, () => state, isCurrent: () => true);
+    await Future<void>.delayed(Duration.zero);
+    state = const RouteIdle();
+    final reset = overlay.update(map, () => state, isCurrent: () => true);
+    map.sourceGate!.complete();
+    expect(await first, isTrue);
+    expect(await reset, isTrue);
+    expect(map.data!['features'], isEmpty);
+  });
 }
