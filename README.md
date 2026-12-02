@@ -144,6 +144,63 @@ engine factory are replaceable via `roadGraphSourceProvider` and
 `routingEngineFactoryProvider`, so tests need no network.
 Graph state changes reset route state and cancel pending calculations.
 
+### Navigation data architecture
+
+Map display and navigation use different retrieval strategies and must not be
+mixed:
+
+```
+Map rendering
+  -> viewport/bounding-box Main Roads retrieval (lib/providers/network_data_service.dart)
+
+Navigation road/network data
+  -> complete network-scoped retrieval of layer 78
+
+Navigation constraint source data
+  -> complete network-specific Bridges / Intersections /
+     With Conditions / Without Conditions retrieval
+
+Future constraint compiler
+  -> associates verified Main Roads semantics with RoadGraph
+
+RoutingEngine
+  -> remains generic
+```
+
+Navigation retrieval never depends on the map viewport. It reuses
+`MainRoadsNetworkLoader.loadFeatureCollection`, so ArcGIS pagination,
+`maxRecordCount`, `exceededTransferLimit`, OBJECTID stability, count checks and
+source-CRS/datum-transformation validation are identical to the layer-78 loader;
+a truncated or failed page fails the whole retrieval.
+
+- `NavigationLayerCatalogue` resolves a Tandem Drive network (1–10) to its four
+  layers from the existing `assets/menu_assets.json` catalogue (no second layer
+  list) and rejects missing, duplicated or inconsistent entries.
+- `MainRoadsNavigationDataSource` retrieves the complete layers.
+  `NavigationNetworkData` keeps the road network and the Bridges, Intersections,
+  With Conditions and Without Conditions datasets as separate **source**
+  datasets, with each layer's `MainRoadsNetworkSourceContract` and the assembly
+  time. It is published only when every layer succeeded. Source GeoJSON is
+  recursively copied and frozen so callers cannot corrupt cached features,
+  properties or coordinates.
+- `NavigationDataRepository` is the session cache. It is keyed by
+  `NavigationNetworkKey` (service, network, layer ids, output CRS, datum
+  transformation, accepted source WKIDs), so Network 3 → 4 → 3 reuses Network 3.
+  Concurrent requests share one in-flight retrieval. `refresh` and `clear`
+  supersede in-flight retrievals; a superseded retrieval never writes to the
+  cache. The layer-78 road network is shared across networks within the cache.
+- `navigationDataProvider` (`NavigationDataIdle`, `Loading`, `Ready`,
+  `Failure`) exposes the state; `select(network)` and `refresh()` drive it.
+  Nothing downloads until a network is selected, and widgets hold no transport
+  code.
+
+This pipeline does not change route calculation. Retrieved datasets are not
+bound to graph nodes or edges and Main Roads condition semantics are not
+interpreted; Tandem Drive Network 1's inverse/exclusion-list semantics are not
+generalised to other networks. A future graph/routing visualiser should consume
+`NavigationNetworkData`, `RoadGraph` and `RoutingEngine` directly rather than
+reimplementing them.
+
 ### Planning a route
 
 Open **Plan route** in the map navigation bar and enter start and destination
