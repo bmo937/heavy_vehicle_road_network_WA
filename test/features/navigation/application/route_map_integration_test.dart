@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -47,6 +49,19 @@ class _Menu extends MenuAssetsNotifier {
   @override
   Future<MenuAssets> build() async =>
       MenuAssets(appVersion: '', menuVersion: '', mapName: '', layers: []);
+}
+
+class _MapPlatform extends MapLibrePlatform {
+  @override
+  Widget buildView(
+    Map<String, dynamic> creationParams,
+    OnPlatformViewCreatedCallback onPlatformViewCreated,
+    Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers,
+  ) =>
+      const SizedBox(key: ValueKey('fake-map-view'));
+
+  @override
+  Never noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Map extends Fake implements MapLibreMapController {
@@ -144,6 +159,14 @@ MainRoadsRoadGraphResult _graph() => MainRoadsRoadGraphResult(
 void main() {
   testWidgets('planner updates and restores the map above the expanded sheet',
       (tester) async {
+    final originalFactory = MapLibrePlatform.createInstance;
+    var platformsCreated = 0;
+    MapLibrePlatform.createInstance = () {
+      platformsCreated++;
+      return _MapPlatform();
+    };
+    addTearDown(() => MapLibrePlatform.createInstance = originalFactory);
+
     final directory = await tester.runAsync(() async {
       final directory = await Directory.systemTemp.createTemp('route-map-test');
       Hive.init(directory.path);
@@ -183,6 +206,7 @@ void main() {
       ),
     ));
     await tester.pump();
+    expect(find.byKey(const ValueKey('fake-map-view')), findsOneWidget);
 
     final first = _Map();
     var widget = tester.widget<MapLibreMap>(find.byType(MapLibreMap));
@@ -238,5 +262,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(clearedStyle.data!['features'], isEmpty);
     expect(clearedStyle.camera, isNull);
+    expect(platformsCreated, 3);
   });
 }
