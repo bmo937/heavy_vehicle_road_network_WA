@@ -307,6 +307,63 @@ void main() {
       expect(container.read(routeProvider), isA<RouteSuccess>());
       expect(engine.requests, hasLength(1));
     });
+
+    test('graph reload invalidates an in-flight calculation', () async {
+      final result = _result(lineGraph());
+      final replacement = Completer<MainRoadsRoadGraphResult>();
+      var loads = 0;
+      final engine = _RecordingEngine(
+        (_) => RoutingEngine(result.graph).route(_request()),
+      );
+      final container = _container(
+        source: () => loads++ == 0 ? Future.value(result) : replacement.future,
+        engineFactory: (_) => engine,
+      );
+      container.read(roadGraphProvider);
+      await _settle();
+      final notifier = container.read(routeProvider.notifier);
+
+      final pending = notifier.calculate(_request());
+      expect(container.read(routeProvider), isA<RouteCalculating>());
+      container.read(roadGraphProvider.notifier).reload();
+      expect(container.read(routeProvider), isA<RouteIdle>());
+      await pending;
+
+      expect(engine.requests, isEmpty);
+      expect(container.read(routeProvider), isA<RouteIdle>());
+      replacement.completeError(StateError('reload failed'));
+      await _settle();
+      expect(container.read(roadGraphProvider), isA<RoadGraphFailure>());
+      expect(container.read(routeProvider), isA<RouteIdle>());
+    });
+
+    test('graph reload clears a completed route and accepts a replacement',
+        () async {
+      final replacement = Completer<MainRoadsRoadGraphResult>();
+      var loads = 0;
+      final container = _container(
+        source: () => loads++ == 0
+            ? Future.value(_result(lineGraph()))
+            : replacement.future,
+      );
+      container.read(roadGraphProvider);
+      await _settle();
+      final notifier = container.read(routeProvider.notifier);
+      await notifier.calculate(_request());
+      expect(container.read(routeProvider), isA<RouteSuccess>());
+
+      container.read(roadGraphProvider.notifier).reload();
+      expect(container.read(routeProvider), isA<RouteIdle>());
+      await notifier.calculate(_request());
+      expect(container.read(routeProvider), isA<RouteGraphUnavailable>());
+
+      replacement.complete(_result(lineGraph()));
+      await _settle();
+      expect(container.read(roadGraphProvider), isA<RoadGraphReady>());
+      expect(container.read(routeProvider), isA<RouteIdle>());
+      await notifier.calculate(_request());
+      expect(container.read(routeProvider), isA<RouteSuccess>());
+    });
   });
 
   group('constraint safety', () {

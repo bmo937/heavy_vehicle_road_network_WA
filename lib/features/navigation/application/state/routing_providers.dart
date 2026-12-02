@@ -97,6 +97,7 @@ class RouteController extends Notifier<RouteState> {
     _generation++;
     _disposed = false;
     ref.onDispose(() => _disposed = true);
+    ref.listen(roadGraphProvider, (_, __) => reset());
     return const RouteIdle();
   }
 

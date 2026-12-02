@@ -143,6 +143,7 @@ to that engine and yields `RouteIdle`, `RouteCalculating`, `RouteSuccess`,
 not ready; no routing attempted) or `RouteUnexpectedError`. The loader and
 engine factory are replaceable via `roadGraphSourceProvider` and
 `routingEngineFactoryProvider`, so tests need no network.
+Graph state changes reset route state and cancel pending calculations.
 
 The production graph carries no Tandem Drive constraints because verified
 bridge/intersection-to-graph bindings are not available. Requests with a
