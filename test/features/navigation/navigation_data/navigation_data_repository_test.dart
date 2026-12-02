@@ -330,6 +330,27 @@ void main() {
     expect(await stale, same(freshData));
   });
 
+  test('a stale caller observes a failed refresh after it is cleaned up',
+      () async {
+    final stale = repository.load(network3);
+    await settle();
+    final fresh = repository.refresh(network3);
+    await settle();
+
+    final failure = StateError('refresh failed');
+    source.roadCalls[1].complete(fakeRoads('fresh'));
+    await settle();
+    source.sourceCalls[0].done.completeError(failure);
+    await expectLater(fresh, throwsA(same(failure)));
+    await settle();
+
+    source.roadCalls[0].complete(fakeRoads('stale'));
+    await settle();
+    source.sourceCalls[1].done.complete(fakeSources('stale'));
+    await expectLater(stale, throwsA(same(failure)));
+    expect(repository.cached(network3), isNull);
+  });
+
   test('clear supersedes in-flight retrievals without publishing', () async {
     final pending = repository.load(network3);
     final observed = expectLater(

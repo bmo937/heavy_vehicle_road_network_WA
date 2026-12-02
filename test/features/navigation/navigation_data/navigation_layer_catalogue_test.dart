@@ -107,6 +107,30 @@ void main() {
     );
   });
 
+  test('rejects source layers swapped between categories', () {
+    for (final (first, second) in [
+      ('bridges', 'intersections'),
+      ('with_conditions', 'without_conditions'),
+    ]) {
+      final json = _assetJson();
+      final layers = _networkSubLayers(json, 3);
+      final firstLayer = layers.firstWhere(
+        (layer) => layer['featureType'] == first,
+      ) as Map<String, dynamic>;
+      final secondLayer = layers.firstWhere(
+        (layer) => layer['featureType'] == second,
+      ) as Map<String, dynamic>;
+      firstLayer['featureType'] = second;
+      secondLayer['featureType'] = first;
+
+      expect(
+        () => NavigationLayerCatalogue.fromMenuAssetsJson(json),
+        throwsA(isA<NavigationLayerCatalogueException>()),
+        reason: '$first and $second must not be misclassified',
+      );
+    }
+  });
+
   test('rejects a layer id shared by two networks', () {
     final json = _assetJson();
     final layer = _networkSubLayers(json, 2).first as Map<String, dynamic>;

@@ -31,7 +31,7 @@ typedef _Operation = ({int generation, Future<NavigationNetworkData> future});
 /// load/refresh rather than once per network.
 class NavigationDataRepository {
   NavigationDataRepository({required this.source, DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+      : _clock = clock ?? DateTime.now;
 
   final NavigationDataSource source;
   final DateTime Function() _clock;
@@ -39,6 +39,8 @@ class NavigationDataRepository {
   final Map<NavigationNetworkKey, NavigationNetworkData> _cache = {};
   final Map<NavigationNetworkKey, _Operation> _inFlight = {};
   final Map<NavigationNetworkKey, int> _generations = {};
+  final Map<(NavigationNetworkKey, int), Future<NavigationNetworkData>>
+      _successors = {};
   Future<MainRoadsNetworkLoadResult>? _roads;
 
   /// The cached data for [network], or null if it is not loaded.
@@ -70,6 +72,7 @@ class NavigationDataRepository {
     }
     _cache.clear();
     _inFlight.clear();
+    _successors.clear();
     _roads = null;
   }
 
@@ -78,13 +81,18 @@ class NavigationDataRepository {
     TandemDriveNetwork network, {
     required bool forceRoads,
   }) {
+    final previous = _inFlight[key];
     final generation = (_generations[key] ?? 0) + 1;
     _generations[key] = generation;
     final future = _run(key, network, generation, forceRoads);
     _inFlight[key] = (generation: generation, future: future);
+    if (previous != null) {
+      _successors[(key, previous.generation)] = future;
+    }
     unawaited(
       future.then<void>((_) {}, onError: (_) {}).then((_) {
         if (_inFlight[key]?.generation == generation) _inFlight.remove(key);
+        _successors.remove((key, generation));
       }),
     );
     return future;
@@ -112,14 +120,21 @@ class NavigationDataRepository {
     } catch (_) {
       if (_generations[key] == generation) rethrow;
     }
-    return _followNewer(key);
+    return _followNewer(key, generation);
   }
 
-  Future<NavigationNetworkData> _followNewer(NavigationNetworkKey key) async {
+  Future<NavigationNetworkData> _followNewer(
+    NavigationNetworkKey key,
+    int generation,
+  ) async {
     final hit = _cache[key];
     if (hit != null) return hit;
+    final successor = _successors[(key, generation)];
+    if (successor != null) return successor;
     final running = _inFlight[key];
-    if (running != null) return running.future;
+    if (running != null && running.generation > generation) {
+      return running.future;
+    }
     throw const NavigationDataSupersededException();
   }
 

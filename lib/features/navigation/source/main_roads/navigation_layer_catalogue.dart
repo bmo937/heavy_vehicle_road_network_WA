@@ -4,18 +4,29 @@ import 'tandem_drive_network.dart';
 ///
 /// These are source categories only; no routing semantics are attached.
 enum NavigationSourceLayerKind {
-  bridges('bridges', 'esriGeometryPoint'),
-  intersections('intersections', 'esriGeometryPoint'),
-  withConditions('with_conditions', 'esriGeometryPolyline'),
-  withoutConditions('without_conditions', 'esriGeometryPolyline');
+  bridges('bridges', 'esriGeometryPoint', 'Bridges'),
+  intersections('intersections', 'esriGeometryPoint', 'Intersections'),
+  withConditions('with_conditions', 'esriGeometryPolyline', 'With Conditions'),
+  withoutConditions(
+    'without_conditions',
+    'esriGeometryPolyline',
+    'Without Conditions',
+  );
 
-  const NavigationSourceLayerKind(this.assetFeatureType, this.geometryType);
+  const NavigationSourceLayerKind(
+    this.assetFeatureType,
+    this.geometryType,
+    this.assetLayerName,
+  );
 
   /// The `featureType` value used by `assets/menu_assets.json`.
   final String assetFeatureType;
 
   /// The ArcGIS geometry type the layer metadata must report.
   final String geometryType;
+
+  /// The category suffix used by `assets/menu_assets.json` layer names.
+  final String assetLayerName;
 }
 
 /// One Main Roads layer: its service id, exact service name and URL.
@@ -52,11 +63,11 @@ class NavigationNetworkLayers {
   final NavigationSourceLayer withoutConditions;
 
   List<NavigationSourceLayer> get all => [
-    bridges,
-    intersections,
-    withConditions,
-    withoutConditions,
-  ];
+        bridges,
+        intersections,
+        withConditions,
+        withoutConditions,
+      ];
 }
 
 class NavigationLayerCatalogueException implements Exception {
@@ -75,7 +86,7 @@ class NavigationLayerCatalogueException implements Exception {
 /// duplicated or inconsistent entry rejects the whole catalogue.
 class NavigationLayerCatalogue {
   NavigationLayerCatalogue._(Map<int, NavigationNetworkLayers> networks)
-    : _networks = Map.unmodifiable(networks);
+      : _networks = Map.unmodifiable(networks);
 
   /// Parses the decoded JSON of `assets/menu_assets.json`.
   factory NavigationLayerCatalogue.fromMenuAssetsJson(
@@ -169,13 +180,13 @@ class NavigationLayerCatalogue {
         'Network $number ${kind.name} layer has a malformed id, name or url',
       );
     }
-    if (!name.startsWith('Tandem Drive Network $number ')) {
+    final expectedName = 'Tandem Drive Network $number ${kind.assetLayerName}';
+    if (name != expectedName) {
       throw NavigationLayerCatalogueException(
-        'Layer "$name" is listed under Network $number',
+        'Layer "$name" must be named "$expectedName"',
       );
     }
-    final expectedGeometry =
-        kind == NavigationSourceLayerKind.bridges ||
+    final expectedGeometry = kind == NavigationSourceLayerKind.bridges ||
             kind == NavigationSourceLayerKind.intersections
         ? 'point'
         : 'polyline';
