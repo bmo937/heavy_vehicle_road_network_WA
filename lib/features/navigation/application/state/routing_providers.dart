@@ -69,6 +69,7 @@ class RoadGraphNotifier extends Notifier<RoadGraphState> {
     await Future<void>.microtask(() {});
     try {
       final result = await ref.read(roadGraphSourceProvider)();
+      if (_disposed || generation != _generation) return;
       next = RoadGraphReady(
         result: result,
         engine: ref.read(routingEngineFactoryProvider)(result),
