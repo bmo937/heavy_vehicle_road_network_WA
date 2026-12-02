@@ -257,7 +257,17 @@ class RoutingEngine {
       );
       totalCost = directCost;
     } else {
-      final structurallyReachable = anchors.direct.isNotEmpty ||
+      final constraints = request.constraintContext;
+      final structurallyReachable = anchors.direct.any(
+            (leg) =>
+                leg.isEmpty ||
+                constraints == null ||
+                graph.canTraverseEdge(
+                  leg.edge.id,
+                  constraints.selection,
+                  satisfiedConditions: constraints.satisfiedConditions,
+                ),
+          ) ||
           _pathfinder.areAnchorsReachable(
             seeds: [
               if (anchors.startNodeId != null)

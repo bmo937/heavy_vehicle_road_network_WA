@@ -147,6 +147,33 @@ void main() {
       }
     });
 
+    test('same-edge reachability distinguishes graph and policy blocks', () {
+      final blocked = constrained(edges: {
+        'ab': [restriction(condition: 'verified condition')],
+      });
+      expect(
+        failure(() => route(blocked, east(0.25), east(0.75),
+            constraintContext: context)).reason,
+        RouteFailureReason.disconnected,
+      );
+      final permitted = RoutingConstraintContext(
+        selection: context.selection,
+        satisfiedConditions: {'verified condition'},
+      );
+      expect(
+        failure(() => route(blocked, east(0.25), east(0.75),
+            policy: const _RejectEdges({'ab'}),
+            constraintContext: permitted)).reason,
+        RouteFailureReason.noTraversablePath,
+      );
+      expect(
+        route(blocked, east(0.25), east(0.25),
+                policy: const _NeverCalled(), constraintContext: context)
+            .cost,
+        0,
+      );
+    });
+
     test('blocked full, departure and arrival edges cannot be bypassed', () {
       for (final blocked in ['ab', 'bc']) {
         final graph = constrained(edges: {
