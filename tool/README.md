@@ -1,3 +1,64 @@
+# Tool: interactive graph visualizer
+
+This is a standalone Flutter entry point, not part of the application or its
+normal test suite. From the repository root, with a current stable Flutter SDK:
+
+```bash
+flutter pub get
+flutter run -d chrome -t tool/graph_visualizer.dart
+```
+
+Chrome needs internet access to load the actual Main Roads layer 78, and the
+service must allow the browser's cross-origin requests (CORS). A proxy, browser
+policy or service outage can prevent loading; errors are shown in the tool.
+Alternatively use `flutter run -d linux -t tool/graph_visualizer.dart` with
+Linux desktop build prerequisites installed; desktop is not subject to browser
+CORS. Loading fetches the complete layer and can take minutes and substantial
+memory; compilation and the initial drawing/index creation can pause the UI.
+Dataset buttons are disabled until a live load succeeds or fails.
+
+Choose **Open synthetic demonstration** for an offline example, or **Load
+actual layer 78** for the real graph. Choose a network, drag to pan and use the
+wheel/pinch to zoom. Tap two eligible road nodes (zoom in to select), then
+**Calculate route**. **Fit graph to view** resets pan and zoom. Changing network
+or filter clears the endpoints and route.
+Blue denotes eligible edges, grey optionally shows filtered edges, orange marks
+blocked graph edge constraints, red diamonds mark prohibited directed turns,
+dark dots mark eligible nodes, green/purple mark endpoints and magenta shows
+returned route geometry. At broad zoom levels dots are sampled to keep large
+graphs responsive; zoom in to see more. Node selection searches all eligible
+nodes even when their dots are sampled. The selected node's first 12 outgoing
+directed edges and source road metadata are shown in the side panel; edge
+eligibility alone does not establish that a turn is permitted. The
+route can fail for disconnected or restricted endpoints; no automatic topology
+joins are made. Before routing, the tool checks that the engine's coordinate
+snap attaches each endpoint to the selected node ID. If it snaps to a different
+node or an edge interior (for example at coincident disconnected nodes or
+crossing geometry), the tool reports an ambiguous snap rather than showing a
+misleading route. A point with no match is also reported as a failure. This
+check does not join roads or change how the routing engine snaps.
+
+The synthetic graph, coordinates, bridge and turn are invented. The bridge
+blocks BC in networks 3–10 unless the synthetic condition switch is on. The
+AB → BC turn is prohibited in networks 6–10 even with that switch on. Both
+are enforced by the existing graph constraint and routing APIs; the alternative
+road is AD → DC. The switch is not an approval of a real bridge condition.
+
+The live graph uses the existing layer-78 loader and `TandemDriveRoutingPolicy`
+(`MAX_NETWORK`) only. **It is not a compliance or safety assessment**, including
+for Network 1: the verified Network 1 exclusion list and bridge/intersection
+bindings do not exist in production. No live restrictions are invented, loaded
+as graph associations, or represented by the synthetic switch. Network 1's
+MAX_NETWORK view is only a metadata visualization, not its eligibility rule.
+The source retrieval's mixed-revision and exact-topology limitations in the
+root README also apply. Source constraint layers are not displayed here.
+
+To run the visualizer's isolated checks explicitly (not part of `flutter test`):
+
+```bash
+flutter test tool/graph_visualizer/visualizer_test.dart
+```
+
 # Tool: Main Roads schema probe
 
 Read-only research tooling. Not imported by `lib/`; does not touch the production service URL.
