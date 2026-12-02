@@ -102,9 +102,9 @@ class _RoutePlanningWidgetState extends ConsumerState<RoutePlanningWidget> {
                 ),
                 TextButton(
                   onPressed: () {
+                    _formKey.currentState!.reset();
                     _start.clear();
                     _destination.clear();
-                    _formKey.currentState!.reset();
                     ref.read(routeProvider.notifier).reset();
                   },
                   child: const Text('Clear route'),
