@@ -185,7 +185,6 @@ class MapPageNotifier extends StateNotifier<MapProviderState> {
           bottom: _sheetInset(MediaQuery.sizeOf(context).height)));
     } catch (error) {
       debugPrint('Could not restore map insets: ${error.runtimeType}');
-      return;
     }
     if (!mounted ||
         !context.mounted ||
