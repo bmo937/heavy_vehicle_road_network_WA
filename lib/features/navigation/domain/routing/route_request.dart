@@ -1,5 +1,6 @@
 import '../source_coordinate.dart';
 import 'routing_policy.dart';
+import 'routing_constraints.dart';
 
 /// A request for a route between two coordinates.
 ///
@@ -11,6 +12,7 @@ class RouteRequest {
     required this.destination,
     this.maxSnapDistanceMetres = defaultMaxSnapDistanceMetres,
     this.policy = const DistanceRoutingPolicy(),
+    this.constraintContext,
   });
 
   static const double defaultMaxSnapDistanceMetres = 500;
@@ -23,4 +25,7 @@ class RouteRequest {
 
   /// Traversal rules and costs for this request.
   final RoutingPolicy policy;
+
+  /// Required for graphs with registered network constraints.
+  final RoutingConstraintContext? constraintContext;
 }

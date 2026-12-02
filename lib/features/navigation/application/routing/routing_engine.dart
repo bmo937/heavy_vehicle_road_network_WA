@@ -35,9 +35,6 @@ class RoutingEngine {
     RoadSpatialIndex? spatialIndex,
     double cellSizeDegrees = RoadSpatialIndex.defaultCellSizeDegrees,
   }) {
-    if (!graph.constraints.isEmpty) {
-      throw ArgumentError('Routing does not yet support graph constraints');
-    }
     if (spatialIndex != null && !identical(spatialIndex.graph, graph)) {
       throw ArgumentError('spatialIndex was built for a different graph');
     }
@@ -129,7 +126,15 @@ class RoutingEngine {
       final cost = departureCosts[i];
       if (cost == null) continue;
       seedLegs.add(anchors.departures[i]);
-      seeds.add(PathSeed(anchors.departures[i].edge.toNodeId, cost));
+      seeds.add(
+        PathSeed(
+          anchors.departures[i].edge.toNodeId,
+          cost,
+          incomingEdgeId: anchors.departures[i].isEmpty
+              ? null
+              : anchors.departures[i].edge.id,
+        ),
+      );
     }
     final goalLegs = <AnchorLeg?>[];
     final goals = <PathGoal>[];
@@ -141,7 +146,14 @@ class RoutingEngine {
       final cost = arrivalCosts[i];
       if (cost == null) continue;
       goalLegs.add(anchors.arrivals[i]);
-      goals.add(PathGoal(anchors.arrivals[i].edge.fromNodeId, cost));
+      goals.add(
+        PathGoal(
+          anchors.arrivals[i].edge.fromNodeId,
+          cost,
+          outgoingEdgeId:
+              anchors.arrivals[i].isEmpty ? null : anchors.arrivals[i].edge.id,
+        ),
+      );
     }
 
     AnchorLeg? directLeg;
@@ -182,6 +194,7 @@ class RoutingEngine {
                 )
             : null,
         upperBound: directCost ?? double.infinity,
+        constraintContext: request.constraintContext,
       );
     }
     final path = outcome?.path;
@@ -244,16 +257,33 @@ class RoutingEngine {
       );
       totalCost = directCost;
     } else {
-      final structurallyReachable = anchors.direct.isNotEmpty ||
-          _pathfinder.isReachable(
-            [
-              if (anchors.startNodeId != null) anchors.startNodeId!,
-              ...anchors.departures.map((leg) => leg.edge.toNodeId),
+      final constraints = request.constraintContext;
+      final structurallyReachable = anchors.direct.any(
+            (leg) =>
+                leg.isEmpty ||
+                constraints == null ||
+                graph.canTraverseEdge(
+                  leg.edge.id,
+                  constraints.selection,
+                  satisfiedConditions: constraints.satisfiedConditions,
+                ),
+          ) ||
+          _pathfinder.areAnchorsReachable(
+            seeds: [
+              if (anchors.startNodeId != null)
+                PathSeed(anchors.startNodeId!, 0),
+              for (final leg in anchors.departures)
+                PathSeed(leg.edge.toNodeId, 0,
+                    incomingEdgeId: leg.isEmpty ? null : leg.edge.id),
             ],
-            {
-              if (anchors.destinationNodeId != null) anchors.destinationNodeId!,
-              for (final leg in anchors.arrivals) leg.edge.fromNodeId,
-            },
+            goals: [
+              if (anchors.destinationNodeId != null)
+                PathGoal(anchors.destinationNodeId!, 0),
+              for (final leg in anchors.arrivals)
+                PathGoal(leg.edge.fromNodeId, 0,
+                    outgoingEdgeId: leg.isEmpty ? null : leg.edge.id),
+            ],
+            constraintContext: request.constraintContext,
           );
       final failureDiagnostics = diagnostics(
         nodes: nodesExpanded,
@@ -303,6 +333,7 @@ class RoutingEngine {
   }
 
   void _validate(RouteRequest request) {
+    _pathfinder.validateConstraintContext(request.constraintContext);
     if (spatialIndex.graphIssue != null) {
       throw RouteFailureException(
         RouteFailureReason.invalidGraphState,
@@ -402,6 +433,15 @@ class RoutingEngine {
     TraversalContext context,
     RoutingPolicy policy,
   ) {
+    final constraints = context.request.constraintContext;
+    if (constraints != null &&
+        !graph.canTraverseEdge(
+          edge.id,
+          constraints.selection,
+          satisfiedConditions: constraints.satisfiedConditions,
+        )) {
+      return null;
+    }
     if (!policy.canTraverse(edge, context)) return null;
     final cost = policy.cost(edge, context);
     if (cost.isNaN || cost.isInfinite || cost < 0) {

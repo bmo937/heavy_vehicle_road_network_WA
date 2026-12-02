@@ -9,6 +9,7 @@ import 'package:roads_map/features/navigation/domain/routing/route_failure.dart'
 import 'package:roads_map/features/navigation/domain/routing/route_request.dart';
 import 'package:roads_map/features/navigation/domain/routing/route_result.dart';
 import 'package:roads_map/features/navigation/domain/routing/routing_policy.dart';
+import 'package:roads_map/features/navigation/domain/routing/routing_constraints.dart';
 import 'package:roads_map/features/navigation/domain/source_coordinate.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_load_result.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_result.dart';
@@ -22,14 +23,17 @@ RouteResult route(
   SourceCoordinate destination, {
   RoutingPolicy policy = const DistanceRoutingPolicy(),
   double maxSnap = 500,
-}) => RoutingEngine(graph).route(
-  RouteRequest(
-    start: start,
-    destination: destination,
-    policy: policy,
-    maxSnapDistanceMetres: maxSnap,
-  ),
-);
+  RoutingConstraintContext? constraintContext,
+}) =>
+    RoutingEngine(graph).route(
+      RouteRequest(
+        start: start,
+        destination: destination,
+        policy: policy,
+        maxSnapDistanceMetres: maxSnap,
+        constraintContext: constraintContext,
+      ),
+    );
 
 RouteFailureException failure(void Function() body) {
   try {
@@ -81,6 +85,185 @@ class _NeverCalled extends RoutingPolicy {
 }
 
 void main() {
+  group('generic constraint integration', () {
+    final context = RoutingConstraintContext(
+      selection: const NetworkSelection('fleet', 'selected'),
+    );
+    RoutingConstraint restriction({String? condition}) => RoutingConstraint(
+          family: 'fleet',
+          networks: ['selected'],
+          source: 'test',
+          condition: condition,
+        );
+    RoadGraph constrained({
+      Map<String, Iterable<RoutingConstraint>> edges = const {},
+      Map<GraphTurn, Iterable<RoutingConstraint>> turns = const {},
+      bool detour = false,
+    }) {
+      final f = GraphFixture()
+        ..node('A', east(0))
+        ..node('B', east(1))
+        ..node('C', east(2))
+        ..node('D', east(1, 0.01));
+      f
+        ..road('ab', 'A', 'B', twoWay: false)
+        ..road('bc', 'B', 'C', twoWay: false);
+      if (detour) {
+        f
+          ..road('bd', 'B', 'D', twoWay: false)
+          ..road('db', 'D', 'B', twoWay: false);
+      }
+      final graph = f.build();
+      return RoadGraph(
+        nodes: graph.nodes,
+        edges: graph.edges,
+        constraints: RoutingConstraints(
+          edges: edges,
+          turns: turns,
+          validNetworks: {
+            'fleet': ['selected']
+          },
+        ),
+      );
+    }
+
+    test('permitted routes and conditional same-edge slices', () {
+      final graph = constrained(edges: {
+        'ab': [restriction(condition: 'verified condition')],
+      });
+      for (final destination in [east(0.75), east(2)]) {
+        expect(
+          () =>
+              route(graph, east(0.25), destination, constraintContext: context),
+          throwsA(isA<RouteFailureException>()),
+        );
+        final result = route(graph, east(0.25), destination,
+            constraintContext: RoutingConstraintContext(
+              selection: context.selection,
+              satisfiedConditions: {'verified condition'},
+            ));
+        expect(result.edges.first.id, 'ab');
+        expect(result.cost, closeTo(result.distanceMetres, 1e-6));
+      }
+    });
+
+    test('same-edge reachability distinguishes graph and policy blocks', () {
+      final blocked = constrained(edges: {
+        'ab': [restriction(condition: 'verified condition')],
+      });
+      expect(
+        failure(() => route(blocked, east(0.25), east(0.75),
+            constraintContext: context)).reason,
+        RouteFailureReason.disconnected,
+      );
+      final permitted = RoutingConstraintContext(
+        selection: context.selection,
+        satisfiedConditions: {'verified condition'},
+      );
+      expect(
+        failure(() => route(blocked, east(0.25), east(0.75),
+            policy: const _RejectEdges({'ab'}),
+            constraintContext: permitted)).reason,
+        RouteFailureReason.noTraversablePath,
+      );
+      expect(
+        route(blocked, east(0.25), east(0.25),
+                policy: const _NeverCalled(), constraintContext: context)
+            .cost,
+        0,
+      );
+    });
+
+    test('blocked full, departure and arrival edges cannot be bypassed', () {
+      for (final blocked in ['ab', 'bc']) {
+        final graph = constrained(edges: {
+          blocked: [restriction()]
+        });
+        for (final start in [east(0), east(0.5)]) {
+          for (final destination in [east(1.5), east(2)]) {
+            expect(
+              () =>
+                  route(graph, start, destination, constraintContext: context),
+              throwsA(isA<RouteFailureException>()),
+            );
+          }
+        }
+      }
+    });
+
+    test('turns apply to full edges and both partial-edge boundaries', () {
+      for (final start in [east(0), east(0.5)]) {
+        for (final destination in [east(1.5), east(2)]) {
+          final blocked = {
+            ('ab', 'bc'): [restriction()]
+          };
+          expect(
+            failure(() => route(constrained(turns: blocked), start, destination,
+                constraintContext: context)).reason,
+            RouteFailureReason.disconnected,
+          );
+          final result = route(
+              constrained(turns: blocked, detour: true), start, destination,
+              constraintContext: context);
+          expect(result.edges.map((e) => e.id), ['ab', 'bd', 'db', 'bc']);
+          expect(result.cost, closeTo(result.distanceMetres, 1e-6));
+        }
+      }
+    });
+
+    test('policy-blocked boundary detours remain structurally reachable', () {
+      final graph = constrained(turns: {
+        ('ab', 'bc'): [restriction()]
+      }, detour: true);
+      for (final start in [east(0), east(0.5)]) {
+        for (final destination in [east(1.5), east(2)]) {
+          expect(
+            failure(() => route(graph, start, destination,
+                policy: const _RejectEdges({'bd'}),
+                constraintContext: context)).reason,
+            RouteFailureReason.noTraversablePath,
+          );
+        }
+      }
+    });
+
+    test('node endpoints do not invent incoming or outgoing turns', () {
+      final graph = constrained(turns: {
+        ('ab', 'bc'): [restriction()]
+      });
+      expect(
+          route(graph, east(0.5), east(1), constraintContext: context)
+              .edges
+              .map((e) => e.id),
+          ['ab']);
+      expect(
+          route(graph, east(1), east(1.5), constraintContext: context)
+              .edges
+              .map((e) => e.id),
+          ['bc']);
+    });
+
+    test('missing or invalid selection cannot bypass validation at same node',
+        () {
+      final graph = constrained();
+      for (final permissions in [
+        null,
+        RoutingConstraintContext(
+            selection: const NetworkSelection('fleet', 'unknown')),
+        RoutingConstraintContext(
+            selection: const NetworkSelection('unknown', 'selected')),
+      ]) {
+        expect(
+          failure(() => route(graph, east(1), east(1),
+              constraintContext: permissions)).reason,
+          RouteFailureReason.invalidRequest,
+        );
+      }
+      expect(
+          route(graph, east(1), east(1), constraintContext: context).cost, 0);
+    });
+  });
+
   test('routes and geometry stay short across the antimeridian', () {
     final f = GraphFixture()
       ..node('A', coord(0, 179.999))
@@ -802,9 +985,8 @@ void main() {
 
     test('empty graph is unavailable', () {
       final e = failure(
-        () =>
-            RoutingEngine(RoadGraph(nodes: [], edges: []))
-                .route(RouteRequest(start: east(0), destination: east(1))),
+        () => RoutingEngine(RoadGraph(nodes: [], edges: []))
+            .route(RouteRequest(start: east(0), destination: east(1))),
       );
       expect(e.reason, RouteFailureReason.graphUnavailable);
     });
