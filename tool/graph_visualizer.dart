@@ -10,6 +10,7 @@ import 'package:roads_map/features/navigation/domain/source_coordinate.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_client.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_loader.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_loader.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_result.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_routing.dart';
 
 import 'graph_visualizer/visualizer_model.dart';
@@ -17,7 +18,9 @@ import 'graph_visualizer/visualizer_model.dart';
 void main() => runApp(const MaterialApp(home: GraphVisualizer()));
 
 class GraphVisualizer extends StatefulWidget {
-  const GraphVisualizer({super.key});
+  const GraphVisualizer({super.key, this.loadGraph});
+
+  final Future<MainRoadsRoadGraphResult> Function()? loadGraph;
 
   @override
   State<GraphVisualizer> createState() => _GraphVisualizerState();
@@ -60,16 +63,18 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
   }
 
   Future<void> loadLive() async {
+    if (loading) return;
     final request = ++generation;
     setState(() {
       loading = true;
       status = 'Loading complete layer 78; this can take several minutes…';
     });
     try {
-      final result = await MainRoadsRoadGraphLoader(
-        loader:
-            MainRoadsNetworkLoader(client: MainRoadsNetworkClient(dio: dio)),
-      ).load();
+      final result = await (widget.loadGraph?.call() ??
+          MainRoadsRoadGraphLoader(
+            loader: MainRoadsNetworkLoader(
+                client: MainRoadsNetworkClient(dio: dio)),
+          ).load());
       if (!mounted || request != generation) return;
       final live = VisualizerModel(
         result.graph,
@@ -153,13 +158,11 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
                 padding: const EdgeInsets.all(12),
                 children: [
                   FilledButton(
-                    onPressed: () {
-                      generation++;
-                      setState(() {
-                        loading = false;
-                        setModel(syntheticDemo());
-                      });
-                    },
+                    onPressed: loading
+                        ? null
+                        : () {
+                            setState(() => setModel(syntheticDemo()));
+                          },
                     child: const Text('Open synthetic demonstration'),
                   ),
                   OutlinedButton(

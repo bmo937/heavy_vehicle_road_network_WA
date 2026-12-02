@@ -15,6 +15,7 @@ Alternatively use `flutter run -d linux -t tool/graph_visualizer.dart` with
 Linux desktop build prerequisites installed; desktop is not subject to browser
 CORS. Loading fetches the complete layer and can take minutes and substantial
 memory; compilation and the initial drawing/index creation can pause the UI.
+Dataset buttons are disabled until a live load succeeds or fails.
 
 Choose **Open synthetic demonstration** for an offline example, or **Load
 actual layer 78** for the real graph. Choose a network, drag to pan and use the

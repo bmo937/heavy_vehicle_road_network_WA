@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:roads_map/features/navigation/application/routing/routing_engine.dart';
@@ -7,6 +9,8 @@ import 'package:roads_map/features/navigation/domain/road_node.dart';
 import 'package:roads_map/features/navigation/domain/routing/route_request.dart';
 import 'package:roads_map/features/navigation/domain/routing/routing_constraints.dart';
 import 'package:roads_map/features/navigation/domain/source_coordinate.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_load_result.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_result.dart';
 import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_graph_constraints.dart';
 
 import '../graph_visualizer.dart';
@@ -142,5 +146,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Network 6'), findsOneWidget);
     expect(find.text('Filter changed. Select two nodes.'), findsOneWidget);
+  });
+
+  testWidgets('dataset controls stay disabled until live loading finishes',
+      (tester) async {
+    var pending = Completer<MainRoadsRoadGraphResult>();
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: GraphVisualizer(loadGraph: () {
+        calls++;
+        return pending.future;
+      }),
+    ));
+
+    final demo =
+        find.widgetWithText(FilledButton, 'Open synthetic demonstration');
+    final live = find.widgetWithText(OutlinedButton, 'Load actual layer 78');
+    await tester.tap(demo);
+    await tester.pump();
+    final load = tester.widget<OutlinedButton>(live).onPressed!;
+    load();
+    load();
+    await tester.pump();
+    expect(calls, 1);
+    expect(tester.widget<FilledButton>(demo).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(live).onPressed, isNull);
+    expect(find.textContaining('SYNTHETIC: invented roads'), findsOneWidget);
+
+    pending.completeError(StateError('offline'));
+    await tester.pump();
+    expect(find.textContaining('Load failed:'), findsOneWidget);
+    expect(tester.widget<FilledButton>(demo).onPressed, isNotNull);
+    expect(tester.widget<OutlinedButton>(live).onPressed, isNotNull);
+
+    pending = Completer<MainRoadsRoadGraphResult>();
+    await tester.tap(live);
+    await tester.pump();
+    expect(calls, 2);
+    expect(tester.widget<FilledButton>(demo).onPressed, isNull);
+    pending.complete(MainRoadsRoadGraphResult(
+      graph: syntheticDemo().graph,
+      sourceContract: MainRoadsNetworkSourceContract(
+        serviceUrl: 'https://example.invalid',
+        layerId: 78,
+        layerName: 'test',
+        sourceWkid: 4283,
+        sourceLatestWkid: null,
+        requestedOutputWkid: 4326,
+        retrievedAt: DateTime.utc(2020),
+        datumTransformationRequested: false,
+        datumTransformation: null,
+      ),
+      pageCount: 1,
+      sourceFeatureCount: 1,
+    ));
+    await tester.pump();
+    expect(find.textContaining('1 features, 1 pages.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(demo).onPressed, isNotNull);
+    expect(tester.widget<OutlinedButton>(live).onPressed, isNotNull);
+    await tester.tap(demo);
+    await tester.pump();
+    expect(find.textContaining('SYNTHETIC: invented roads'), findsOneWidget);
   });
 }
