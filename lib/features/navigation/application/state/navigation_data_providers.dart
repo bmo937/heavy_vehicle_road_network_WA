@@ -12,18 +12,18 @@ import 'navigation_layer_catalogue_provider.dart';
 /// The session cache. Override in tests to avoid network access.
 final navigationDataRepositoryProvider =
     FutureProvider<NavigationDataRepository>((ref) async {
-      final catalogue = await ref.watch(
-        navigationLayerCatalogueProvider.future,
-      );
-      return NavigationDataRepository(
-        source: MainRoadsNavigationDataSource(
-          loader: MainRoadsNetworkLoader(
-            client: MainRoadsNetworkClient(dio: ref.watch(dioProvider)),
-          ),
-          catalogue: catalogue,
-        ),
-      );
-    });
+  final catalogue = await ref.watch(
+    navigationLayerCatalogueProvider.future,
+  );
+  return NavigationDataRepository(
+    source: MainRoadsNavigationDataSource(
+      loader: MainRoadsNetworkLoader(
+        client: MainRoadsNetworkClient(dio: ref.watch(dioProvider)),
+      ),
+      catalogue: catalogue,
+    ),
+  );
+});
 
 /// Exposes network-scoped navigation data as [NavigationDataState].
 ///
@@ -32,8 +32,8 @@ final navigationDataRepositoryProvider =
 /// and routing.
 final navigationDataProvider =
     NotifierProvider<NavigationDataController, NavigationDataState>(
-      NavigationDataController.new,
-    );
+  NavigationDataController.new,
+);
 
 class NavigationDataController extends Notifier<NavigationDataState> {
   var _generation = 0;
@@ -42,7 +42,9 @@ class NavigationDataController extends Notifier<NavigationDataState> {
 
   @override
   NavigationDataState build() {
+    _generation++;
     _disposed = false;
+    _network = null;
     ref.onDispose(() => _disposed = true);
     return const NavigationDataIdle();
   }

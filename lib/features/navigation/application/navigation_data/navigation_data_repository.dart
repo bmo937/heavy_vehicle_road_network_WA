@@ -127,10 +127,10 @@ class NavigationDataRepository {
     NavigationNetworkKey key,
     int generation,
   ) async {
-    final hit = _cache[key];
-    if (hit != null) return hit;
     final successor = _successors[(key, generation)];
     if (successor != null) return successor;
+    final hit = _cache[key];
+    if (hit != null) return hit;
     final running = _inFlight[key];
     if (running != null && running.generation > generation) {
       return running.future;

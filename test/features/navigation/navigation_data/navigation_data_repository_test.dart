@@ -344,11 +344,17 @@ void main() {
     await expectLater(fresh, throwsA(same(failure)));
     await settle();
 
+    final retry = repository.load(network3);
+    await settle();
+    source.sourceCalls[1].done.complete(fakeSources('retry'));
+    final retryData = await retry;
+    expect(repository.cached(network3), same(retryData));
+
     source.roadCalls[0].complete(fakeRoads('stale'));
     await settle();
-    source.sourceCalls[1].done.complete(fakeSources('stale'));
+    source.sourceCalls[2].done.complete(fakeSources('stale'));
     await expectLater(stale, throwsA(same(failure)));
-    expect(repository.cached(network3), isNull);
+    expect(repository.cached(network3), same(retryData));
   });
 
   test('clear supersedes in-flight retrievals without publishing', () async {

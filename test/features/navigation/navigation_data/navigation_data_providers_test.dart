@@ -119,6 +119,39 @@ void main() {
     expect((state() as NavigationDataReady).network.number, 4);
   });
 
+  test('rebuilding invalidates pending requests and clears selection',
+      () async {
+    final stale = controller().select(network3);
+    await settle();
+    expect(source.roadCalls, hasLength(1));
+
+    expect(
+        container.refresh(navigationDataProvider), isA<NavigationDataIdle>());
+    await controller().refresh();
+    expect(source.roadCalls, hasLength(1));
+
+    source.roadCalls[0].complete(fakeRoads('stale'));
+    await settle();
+    source.sourceCalls[0].done.complete(fakeSources('stale'));
+    await stale;
+    expect(state(), isA<NavigationDataIdle>());
+
+    final selected = controller().select(network4);
+    await settle();
+    await complete(1, 'network 4', roads: false);
+    await selected;
+    expect((state() as NavigationDataReady).network.number, 4);
+
+    final refreshed = controller().refresh();
+    await settle();
+    source.roadCalls[1].complete(fakeRoads('network 4 refreshed'));
+    await settle();
+    expect(source.sourceCalls.map((call) => call.network), [3, 4, 4]);
+    await complete(2, 'network 4 refreshed', roads: false);
+    await refreshed;
+    expect((state() as NavigationDataReady).network.number, 4);
+  });
+
   test(
     'refresh reloads the current network and is a no-op when idle',
     () async {
