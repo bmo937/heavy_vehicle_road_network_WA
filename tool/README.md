@@ -72,6 +72,12 @@ available. Loading a different network clears the displayed diagnostic report;
 load that network's data explicitly. Live routing still uses the existing
 metadata-only policy and must not be interpreted as compliant routing.
 
+On 2026-12-03, a live layer-78 GeoJSON query returned features without the
+`GlobalID` required by the existing road parser. In that case the shared
+retrieval fails before diagnostics can be displayed; no partial graph is
+published. This affects the existing live graph loader as well. Resolving the
+source identity contract is separate from inferring diagnostic associations.
+
 To run the visualizer's isolated checks explicitly (not part of `flutter test`):
 
 ```bash
