@@ -174,6 +174,18 @@ Navigation retrieval never depends on the map viewport. It reuses
 source-CRS/datum-transformation validation are identical to the layer-78 loader;
 a truncated or failed page fails the whole retrieval.
 
+Layer 78 additionally requires a non-empty, unique string `GlobalID` for each
+road feature: graph IDs, source provenance and verified restriction bindings use
+that identity. `OBJECTID` proves pagination completeness for the retrieved
+snapshot; the available evidence does not establish it as an equivalent stable
+feature identity. Missing, invalid or duplicate `GlobalID` therefore fails the
+complete load with `MainRoadsNetworkIdentityException`, retaining the layer
+source contract and structured parser failure; no partial graph or navigation
+data is published. A live response observed on 2026-12-03 omitted `GlobalID`;
+this remains unsupported until the source identity contract can be verified.
+Other network layers retain their raw source attributes and their existing
+per-operation validation; no replacement identity is inferred.
+
 - `NavigationLayerCatalogue` resolves a Tandem Drive network (1–10) to its four
   layers from the existing `assets/menu_assets.json` catalogue (no second layer
   list) and rejects missing, duplicated or inconsistent entries.
@@ -203,6 +215,15 @@ a truncated or failed page fails the whole retrieval.
   current network. Superseded retrievals and analyses cannot replace the
   current selection. The existing route graph and route calculations are not
   modified by these observations.
+
+On native platforms diagnostic graph compilation and analysis run together in a
+Flutter worker isolate. The trusted result is rebound to the original road
+snapshot and validated graph on return; generation and snapshot guards discard
+stale successes and failures, including after disposal. Started workers are
+not cancelled and can overlap during rapid changes. Isolate transfer and
+reconstructing the graph still consume time and memory on the calling isolate.
+Flutter web runs `compute` on the calling event loop, so large analyses can
+still block the UI there.
 
 `MainRoadsAssociationAnalyzer` takes a `NavigationNetworkData` and the graph
 compiled from its exact road load result. It checks the network, layer,

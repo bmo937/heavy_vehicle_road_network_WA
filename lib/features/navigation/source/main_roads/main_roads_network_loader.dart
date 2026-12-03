@@ -7,6 +7,15 @@ const int _defaultOutputWkid = 4326;
 const int _defaultPageSize = 1000;
 const int _defaultMaxPages = 200;
 
+/// Layer 78 cannot provide the feature identity required by graph provenance.
+class MainRoadsNetworkIdentityException extends MainRoadsNetworkParseException {
+  MainRoadsNetworkIdentityException(this.sourceContract, this.parseError)
+      : super('complete FeatureCollection', parseError.toString());
+
+  final MainRoadsNetworkSourceContract sourceContract;
+  final MainRoadsParseException parseError;
+}
+
 /// Retrieves Main Roads GeoJSON layers and parses layer 78 into segments.
 ///
 /// The parser consumes GeoJSON longitude/latitude coordinates. Source CRS is
@@ -26,12 +35,12 @@ class MainRoadsNetworkLoader {
     this.maxPages = _defaultMaxPages,
     this.interPageDelay = const Duration(milliseconds: 250),
     this.datumTransformation,
-  }) : acceptedSourceWkids = Set.unmodifiable(acceptedSourceWkids),
-       equivalentSourceWkidAliases = Map.unmodifiable(
-         equivalentSourceWkidAliases.map(
-           (wkid, aliases) => MapEntry(wkid, Set<int>.unmodifiable(aliases)),
-         ),
-       );
+  })  : acceptedSourceWkids = Set.unmodifiable(acceptedSourceWkids),
+        equivalentSourceWkidAliases = Map.unmodifiable(
+          equivalentSourceWkidAliases.map(
+            (wkid, aliases) => MapEntry(wkid, Set<int>.unmodifiable(aliases)),
+          ),
+        );
 
   final MainRoadsNetworkClient client;
   final MainRoadsNetworkParser parser;
@@ -55,6 +64,12 @@ class MainRoadsNetworkLoader {
         featureCollection.featureCollection,
       );
     } on MainRoadsParseException catch (error) {
+      if (error.field == 'properties.GlobalID') {
+        throw MainRoadsNetworkIdentityException(
+          featureCollection.sourceContract,
+          error,
+        );
+      }
       throw MainRoadsNetworkParseException(
         'complete FeatureCollection',
         error.toString(),
@@ -100,9 +115,8 @@ class MainRoadsNetworkLoader {
         'maxRecordCount must be a positive integer',
       );
     }
-    final requestedPageSize = pageSize < maxRecordCount
-        ? pageSize
-        : maxRecordCount;
+    final requestedPageSize =
+        pageSize < maxRecordCount ? pageSize : maxRecordCount;
 
     final countResponse = await client.getJsonWithStatus(
       client.layerUri(
@@ -177,9 +191,8 @@ class MainRoadsNetworkLoader {
       features.addAll(pageFeatures);
       for (final feature in pageFeatures) {
         final properties = (feature as Map)['properties'];
-        final objectId = properties is Map
-            ? _asWkid(properties['OBJECTID'])
-            : null;
+        final objectId =
+            properties is Map ? _asWkid(properties['OBJECTID']) : null;
         if (objectId == null) {
           throw MainRoadsNetworkRetrievalException(
             'feature page $pages',
@@ -459,9 +472,8 @@ class MainRoadsNetworkLoader {
   bool _isTransferLimitExceeded(Map<String, dynamic> page, int pageNumber) {
     final properties = page['properties'];
     final topLevel = page['exceededTransferLimit'];
-    final propertyLevel = properties is Map
-        ? properties['exceededTransferLimit']
-        : null;
+    final propertyLevel =
+        properties is Map ? properties['exceededTransferLimit'] : null;
     if ((page.containsKey('exceededTransferLimit') && topLevel is! bool) ||
         (properties is Map &&
             properties.containsKey('exceededTransferLimit') &&
