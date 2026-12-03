@@ -9,7 +9,8 @@ String renderReport(Map<String, dynamic> s) {
     ..writeln()
     ..writeln('- Source service: `${s['sourceService']}`')
     ..writeln('- Generated (UTC): ${s['generatedAt']}')
-    ..writeln('- Regenerate: `dart run tool/main_roads_schema_probe.dart`')
+    ..writeln('- Regenerate: `dart run tool/main_roads_schema_probe.dart'
+        '${s['identityOnly'] == true ? ' --identity-only' : ''}`')
     ..writeln();
 
   final failed = (s['failedLayers'] as Map).cast<String, dynamic>();
@@ -81,8 +82,16 @@ String renderReport(Map<String, dynamic> s) {
   if (s['layer78IdentityEvidence'] != null) {
     b.writeln('## Layer 78 identity evidence\n');
     b.writeln('Metadata declarations and bounded query samples are separate. '
-        'Samples are not a complete snapshot and do not establish stability.\n');
+        'Each request includes its URI and parameters, including failures. '
+        'Samples are not a complete snapshot and do not establish stability '
+        'or a common source revision. Matching OBJECTIDs are observational, '
+        'not stable graph identities.\n');
     block('Metadata and representation samples', s['layer78IdentityEvidence']);
+    b.writeln('Production currently consumes GeoJSON only. Using Esri JSON '
+        'would require preserving all existing CRS, transformation, pagination, '
+        'count, OBJECTID, topology and provenance checks; a sample does not '
+        'establish that this is possible. Production remains fail closed '
+        'without a verified stable GlobalID contract.\n');
   }
   layerTable(
       'Bridges (29, 34, 74)', (s['bridges'] as Map?)?.cast<String, dynamic>());
@@ -97,7 +106,7 @@ String renderReport(Map<String, dynamic> s) {
   b.writeln('## Limitations\n');
   b
     ..writeln(
-        '- Geometry was not sampled; no spatial validation of intersections or joins was performed.')
+        '- Identity samples request geometry but do not validate topology, intersections or joins; other schema queries omit geometry.')
     ..writeln(
         '- Attribute pagination relies on the service transfer-limit flag; counts and OBJECTID sets are not independently verified by this schema probe.')
     ..writeln(

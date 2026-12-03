@@ -235,6 +235,81 @@ void main() {
       expect(a.requests.length, 4);
     });
 
+    test('preserves requests and compares only observed OBJECTID rows',
+        () async {
+      final a = _Adapter((o) {
+        if (o.uri.path.endsWith('/MapServer')) {
+          return _body({
+            'layers': [],
+            'otherContract': {'declared': true},
+          });
+        }
+        if (!o.uri.path.endsWith('/query')) {
+          return _body({
+            'id': 78,
+            'name': 'roads',
+            'fields': [
+              {'name': 'GlobalID', 'type': 'esriFieldTypeGlobalID'}
+            ],
+            'uniqueIdField': {'name': 'OBJECTID', 'isSystemMaintained': true},
+          });
+        }
+        final geo = o.uri.queryParameters['f'] == 'geojson';
+        final rows = geo
+            ? [
+                {'OBJECTID': 1},
+                {'OBJECTID': 3, 'GlobalID': 'C'},
+                {'OBJECTID': 3, 'GlobalID': 'D'},
+                {'OBJECTID': '4', 'GlobalID': 'E'},
+              ]
+            : [
+                {'OBJECTID': 1, 'GlobalID': ' A '},
+                {'OBJECTID': 2, 'GlobalID': 'B'},
+              ];
+        return _body({
+          if (geo) 'type': 'FeatureCollection',
+          'features': [
+            for (final row in rows)
+              if (geo)
+                {
+                  'type': 'Feature',
+                  'properties': row,
+                  'geometry': {'type': 'LineString', 'coordinates': []}
+                }
+              else
+                {
+                  'attributes': row,
+                  'geometry': {'paths': []}
+                }
+          ],
+        });
+      });
+      final result = await fetchLayer78IdentityEvidence(_dio(a));
+      for (final (index, key) in [
+        'serviceMetadata',
+        'layerMetadata',
+        'esriJsonSample',
+        'geoJsonSample'
+      ].indexed) {
+        expect(
+            (result[key] as Map)['requestUri'], a.requests[index].toString());
+      }
+      expect(
+          ((result['serviceMetadata'] as Map)['response']
+              as Map)['otherContract'],
+          {'declared': true});
+      final comparison = result['representationComparison'] as Map;
+      expect(comparison['rowsWithNonIntegerObjectId'],
+          {'esriJson': 0, 'geoJson': 1});
+      final rows = comparison['objectIds'] as List;
+      expect(rows.map((row) => row['objectId']), [1, 2, 3]);
+      expect(rows.map((row) => row['unambiguousMatch']), [true, false, false]);
+      expect(rows[0]['esriJsonRows'][0]['globalId'], ' A ');
+      expect(rows[0]['geoJsonRows'][0]['globalIdPresent'], false);
+      expect(rows[1]['geoJsonRows'], isEmpty);
+      expect(rows[2]['geoJsonRows'], hasLength(2));
+    });
+
     test('reports individual query errors without treating them as empty',
         () async {
       final a = _Adapter((o) {
@@ -257,6 +332,17 @@ void main() {
       expect((result['layerMetadata'] as Map)['status'], 'failed');
       expect((result['esriJsonSample'] as Map)['error'],
           contains('no attributes'));
+      for (final (index, key) in [
+        'serviceMetadata',
+        'layerMetadata',
+        'esriJsonSample',
+        'geoJsonSample'
+      ].indexed) {
+        expect(
+            (result[key] as Map)['requestUri'], a.requests[index].toString());
+        expect((result[key] as Map)['query'], isNotEmpty);
+      }
+      expect(result.containsKey('representationComparison'), isFalse);
       final summary = buildSummary(
           layers: {}, failures: {}, sampleLimit: 0, generatedAt: 't');
       summary['identityOnly'] = true;
@@ -273,6 +359,7 @@ void main() {
               'features': [
                 o.uri.queryParameters['f'] == 'geojson'
                     ? {
+                        'type': 'Feature',
                         'properties': {'OBJECTID': 1}
                       }
                     : {
@@ -288,6 +375,34 @@ void main() {
       for (final key in ['esriJsonSample', 'geoJsonSample']) {
         expect((result[key] as Map)['error'], contains('malformed geometry'));
       }
+      expect(result['allRequestsSuccessful'], isFalse);
+    });
+
+    test('rejects a GeoJSON sample that is not made of Features', () async {
+      final a = _Adapter((o) {
+        if (o.uri.path.endsWith('/MapServer')) return _body({'layers': []});
+        if (!o.uri.path.endsWith('/query')) {
+          return _body({'id': 78, 'name': 'roads', 'fields': []});
+        }
+        final geo = o.uri.queryParameters['f'] == 'geojson';
+        return _body({
+          if (geo) 'type': 'FeatureCollection',
+          'features': [
+            if (geo)
+              {
+                'properties': {'OBJECTID': 1},
+                'geometry': {'type': 'LineString', 'coordinates': []}
+              }
+            else
+              {
+                'attributes': {'OBJECTID': 1},
+                'geometry': {'paths': []}
+              }
+          ],
+        });
+      });
+      final result = await fetchLayer78IdentityEvidence(_dio(a));
+      expect((result['geoJsonSample'] as Map)['status'], 'failed');
       expect(result['allRequestsSuccessful'], isFalse);
     });
   });

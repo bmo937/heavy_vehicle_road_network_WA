@@ -8,21 +8,33 @@ metadata, layer metadata, Esri JSON and GeoJSON. DNS resolution of the service
 hostname also failed. The machine-readable result is
 `tool/output/main_roads_schema_summary.json`; no service metadata or feature
 values were observed in this run.
-This initial capture predates the probe's failure-query recording; the current
-probe includes the attempted query parameters even when a request fails.
+The updated probe was rerun on 2026-12-03 at 22:47 UTC: all four requests
+again failed with `connectionError` and no HTTP status. The accompanying JSON
+records the exact attempted URI and parameters for every request. It is
+INCOMPLETE, not authoritative metadata or a representation sample.
 
 Reproduce with `dart run tool/main_roads_schema_probe.dart --identity-only`.
 The generated report and JSON record the query parameters and independent
 request outcomes. For a full schema investigation omit `--identity-only`.
-The manually dispatched Main Roads schema probe workflow uploads both files.
+In Actions, manually dispatch **Main Roads schema probe**, select the desired
+ref and `identity-only`, then download the `main-roads-schema-investigation`
+artifact, even if the run fails. Select `full` for the older full investigation.
 
 ## Decision and limitations
 
 The previously documented live GeoJSON response omitted `GlobalID`; this run
-cannot establish whether Esri JSON or another supported representation returns
-an authoritative stable identifier. A sample or field name alone cannot prove
-stability. Obtain metadata and matched representation samples from a network
-with access, then verify identity semantics and stability across revisions.
+cannot establish whether layer 78 declares Global ID, Object ID, unique ID or
+supported query formats, nor whether Esri JSON or another representation
+returns an authoritative stable identifier. A sample or field name alone cannot
+prove stability or full-dataset uniqueness. Obtain service and layer metadata
+and matched representation samples from a network with access, then verify
+identity semantics and stability across revisions.
+
+The production loader accepts GeoJSON only. An Esri JSON identity observation
+cannot be used directly: any future conversion must preserve the existing CRS
+and transformation contract, pagination, count and OBJECTID completeness,
+exact topology and provenance checks. No evidence here establishes that such a
+conversion is safe or that the source has a stable identifier.
 
 Until then production retains its unique, non-empty string `GlobalID`
 requirement and fails closed. `OBJECTID` remains a pagination completeness

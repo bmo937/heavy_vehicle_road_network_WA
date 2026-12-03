@@ -2,6 +2,15 @@ name: Main Roads schema probe
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Investigation mode
+        type: choice
+        options:
+          - identity-only
+          - full
+        default: identity-only
+        required: true
 
 permissions:
   contents: read
@@ -25,7 +34,21 @@ jobs:
         run: flutter pub get
 
       - name: Run Main Roads schema probe
-        run: dart run tool/main_roads_schema_probe.dart
+        env:
+          PROBE_MODE: ${{ inputs.mode }}
+          OUTPUT_DIR: ${{ runner.temp }}/main-roads-schema-investigation
+        run: |
+          set -euo pipefail
+          rm -rf "$OUTPUT_DIR"
+          case "$PROBE_MODE" in
+            identity-only) mode_arg="--identity-only" ;;
+            full) mode_arg="" ;;
+            *) echo "Unsupported investigation mode" >&2; exit 64 ;;
+          esac
+          dart run tool/main_roads_schema_probe.dart \
+            ${mode_arg:+$mode_arg} \
+            --output-report="$OUTPUT_DIR/docs/main_roads_schema_investigation.md" \
+            --output-json="$OUTPUT_DIR/tool/output/main_roads_schema_summary.json"
 
       - name: Upload investigation output
         if: always()
@@ -33,7 +56,7 @@ jobs:
         with:
           name: main-roads-schema-investigation
           path: |
-            docs/main_roads_schema_investigation.md
-            tool/output/main_roads_schema_summary.json
+            ${{ runner.temp }}/main-roads-schema-investigation/docs/main_roads_schema_investigation.md
+            ${{ runner.temp }}/main-roads-schema-investigation/tool/output/main_roads_schema_summary.json
           if-no-files-found: error
           retention-days: 14
