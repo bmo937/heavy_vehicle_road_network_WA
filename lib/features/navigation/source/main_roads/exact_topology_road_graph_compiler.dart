@@ -1,11 +1,16 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+
 import '../../domain/road_edge.dart';
 import '../../domain/road_graph.dart';
 import '../../domain/road_node.dart';
 import 'main_roads_edge_builder.dart';
+import 'main_roads_association_diagnostics.dart';
 import 'main_roads_network_load_result.dart';
 import 'main_roads_network_segment.dart';
+import 'main_roads_road_graph_loader.dart';
+import 'navigation_network_data.dart';
 
 typedef _CoordinateKey = (double longitude, double latitude);
 
@@ -28,6 +33,36 @@ class ExactTopologyRoadGraphCompiler {
     MainRoadsNetworkLoadResult loadResult,
   ) =>
       identical(_compiledSnapshots[graph], loadResult);
+
+  /// Runs the diagnostic compilation and analysis together on a worker.
+  ///
+  /// The worker's snapshot is a copy. Rebind the returned graph to the
+  /// original snapshot only here, after the trusted worker compiled it.
+  static Future<MainRoadsAssociationReport> analyzeNavigation(
+    NavigationNetworkData data,
+  ) async {
+    final report = await compute(_analyzeNavigation, data);
+    final graph = RoadGraph(
+      nodes: report.graph.nodes,
+      edges: report.graph.edges,
+      constraints: report.graph.constraints,
+      sourceSnapshot: data.roads,
+    );
+    _compiledSnapshots[graph] = data.roads;
+    return MainRoadsAssociationReport(
+      data: data,
+      graph: graph,
+      features: report.features,
+      limitations: report.limitations,
+    );
+  }
+
+  static MainRoadsAssociationReport _analyzeNavigation(
+    NavigationNetworkData data,
+  ) {
+    final graph = compileLoadResult(data.roads).graph;
+    return const MainRoadsAssociationAnalyzer().analyze(data, graph);
+  }
 
   RoadGraph compile(
     Iterable<MainRoadsNetworkSegment> source, {

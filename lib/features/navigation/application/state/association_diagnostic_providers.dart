@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../providers/network_selection_provider.riverpod.dart';
+import '../../source/main_roads/exact_topology_road_graph_compiler.dart';
 import '../../source/main_roads/main_roads_association_diagnostics.dart';
-import '../../source/main_roads/main_roads_road_graph_loader.dart';
 import '../../source/main_roads/navigation_network_data.dart';
 import '../../source/main_roads/tandem_drive_network.dart';
 import 'association_diagnostic_state.dart';
@@ -19,10 +19,8 @@ typedef AssociationAnalysis = Future<MainRoadsAssociationReport> Function(
 /// The report contains both the original data and the compiled graph.
 Future<MainRoadsAssociationReport> analyzeNavigationAssociations(
   NavigationNetworkData data,
-) async {
-  final graph = compileLoadResult(data.roads).graph;
-  return const MainRoadsAssociationAnalyzer().analyze(data, graph);
-}
+) =>
+    ExactTopologyRoadGraphCompiler.analyzeNavigation(data);
 
 /// Override to control asynchronous analysis, including in deterministic tests.
 final associationAnalysisProvider = Provider<AssociationAnalysis>(

@@ -10,6 +10,9 @@ import 'package:roads_map/features/navigation/application/state/navigation_data_
 import 'package:roads_map/features/navigation/source/main_roads/exact_topology_road_graph_compiler.dart';
 import 'package:roads_map/features/navigation/domain/routing/route_request.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_association_diagnostics.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_loader.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_load_result.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_parser.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_loader.dart';
 import 'package:roads_map/features/navigation/source/main_roads/navigation_network_data.dart';
 import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_network.dart';
@@ -78,6 +81,19 @@ void main() {
     addTearDown(container.dispose);
   }
 
+  Future<AssociationDiagnosticsLimited> nextLimited(
+    ProviderListenable<AssociationDiagnosticsState> provider,
+  ) {
+    final result = Completer<AssociationDiagnosticsLimited>();
+    final subscription = container.listen(provider, (_, state) {
+      if (state is AssociationDiagnosticsLimited && !result.isCompleted) {
+        result.complete(state);
+      }
+    });
+    addTearDown(subscription.close);
+    return result.future;
+  }
+
   test('production analysis compiles exact roads and remains routing-inert',
       () async {
     final data = Fixture(network: 2, bridges: [
@@ -92,6 +108,39 @@ void main() {
     expect(result.graph.constraints.isEmpty, isTrue);
     expect(result.features.single.outcome, AssociationOutcome.unique);
     expect(result.limitations, isNotEmpty);
+    final rechecked =
+        const MainRoadsAssociationAnalyzer().analyze(data, result.graph);
+    expect(rechecked.features.single.outcome, AssociationOutcome.unique);
+  });
+
+  test('worker compilation failure reaches diagnostic state', () async {
+    create();
+    final completed = Completer<AssociationDiagnosticsFailure>();
+    final sub = container.listen(associationDiagnosticsProvider, (_, next) {
+      if (next is AssociationDiagnosticsFailure && !completed.isCompleted) {
+        completed.complete(next);
+      }
+    });
+    addTearDown(sub.close);
+    final original = Fixture(network: 2).data;
+    final roads = original.roads;
+    final invalid = NavigationNetworkData(
+      key: original.key,
+      roads: MainRoadsNetworkLoadResult(
+        segments: [roads.segments.first, roads.segments.first],
+        pageCount: roads.pageCount,
+        expectedFeatureCount: 2,
+        retrievedFeatureCount: 2,
+        sourceContract: roads.sourceContract,
+      ),
+      constraintSources: original.constraintSources,
+      loadedAt: original.loadedAt,
+    );
+    navigation.emit(NavigationDataReady(invalid));
+    final failure = await completed.future;
+    expect(failure.network.number, 2);
+    expect(failure.error, isA<ArgumentError>());
+    expect(failure.stackTrace.toString(), isNotEmpty);
   });
 
   test('candidate analysis leaves routes and paths unchanged', () async {
@@ -237,9 +286,9 @@ void main() {
     final sub = container.listen(associationDiagnosticsProvider, (_, __) {});
     addTearDown(sub.close);
     final data = Fixture(network: 2, badBridgeCrs: true).data;
+    final completed = nextLimited(associationDiagnosticsProvider);
     navigation.emit(NavigationDataReady(data));
-    await settle();
-    final limited = sub.read() as AssociationDiagnosticsLimited;
+    final limited = await completed;
     expect(limited.report.features, isEmpty);
     expect(limited.report.limitations,
         contains(contains('bridges source provenance')));
@@ -249,9 +298,9 @@ void main() {
     create();
     final sub = container.listen(associationDiagnosticsProvider, (_, __) {});
     addTearDown(sub.close);
+    final completed = nextLimited(associationDiagnosticsProvider);
     navigation.emit(NavigationDataReady(Fixture(network: 1).data));
-    await settle();
-    final limited = sub.read() as AssociationDiagnosticsLimited;
+    final limited = await completed;
     expect(
         limited.report.limitations, contains(contains('Network 1 requires')));
   });
@@ -293,8 +342,9 @@ void main() {
     expect(navigation.selections, [3]);
     expect((sub.read() as AssociationDiagnosticsLoading).network.number, 3);
     final data = Fixture(network: 3).data;
+    final completed = nextLimited(selectedAssociationDiagnosticsProvider);
     navigation.emit(NavigationDataReady(data));
-    await settle();
+    await completed;
     expect(sub.read(), isA<AssociationDiagnosticsLimited>());
 
     selection.emit('RAV Network 3');
@@ -374,5 +424,49 @@ void main() {
     final refreshed = (await completed.future).report.data;
     expect(refreshed, isNot(same(first)));
     expect(refreshed.roads.sourceContract.layerName, 'refreshed');
+  });
+
+  test('identity failure propagates through retrieval to selected diagnostics',
+      () async {
+    final catalogue = loadRealCatalogue();
+    final source = ControlledSource(
+      buildSource(FakeMainRoadsService(catalogue), catalogue),
+    );
+    container = ProviderContainer(overrides: [
+      navigationDataRepositoryProvider.overrideWith(
+        (ref) async => buildRepository(source),
+      ),
+      networkLayerSelectionProvider.overrideWith(FakeSelection.new),
+    ]);
+    addTearDown(container.dispose);
+    final completed = Completer<AssociationDiagnosticsFailure>();
+    final sub =
+        container.listen(selectedAssociationDiagnosticsProvider, (_, next) {
+      if (next is AssociationDiagnosticsFailure && !completed.isCompleted) {
+        completed.complete(next);
+      }
+    });
+    addTearDown(sub.close);
+    final selection =
+        container.read(networkLayerSelectionProvider.notifier) as FakeSelection;
+    selection.emit('Tandem Drive Network 3');
+    await settle();
+    final error = MainRoadsNetworkIdentityException(
+      Fixture(network: 3).data.roads.sourceContract,
+      const MainRoadsParseException(
+        problem: 'missing or empty GlobalID',
+        featureIndex: 0,
+        field: 'properties.GlobalID',
+      ),
+    );
+    source.roadCalls.single.completeError(error);
+    final failure = await completed.future;
+    expect(failure.error, same(error));
+    expect(
+        (failure.error as MainRoadsNetworkIdentityException)
+            .sourceContract
+            .layerId,
+        78);
+    expect(source.sourceCalls, isEmpty);
   });
 }

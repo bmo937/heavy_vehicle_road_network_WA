@@ -947,8 +947,39 @@ void main() {
 
       await expectLater(
         loader.load(),
-        throwsA(isA<MainRoadsNetworkParseException>()),
+        throwsA(isA<MainRoadsNetworkIdentityException>()
+            .having((e) => e.parseError.featureIndex, 'feature', 1)
+            .having((e) => e.parseError.globalId, 'GlobalID', 'duplicate')
+            .having((e) => e.sourceContract.layerId, 'layer', 78)),
       );
+    });
+
+    test('missing or invalid GlobalID fails with source provenance', () async {
+      for (final value in [null, '', '  ', 123]) {
+        final feature = _feature('unused');
+        final properties = feature['properties'] as Map<String, dynamic>;
+        if (value == null) {
+          properties.remove('GlobalID');
+        } else {
+          properties['GlobalID'] = value;
+        }
+        final loader = _loader(
+          _Adapter((_) => _json({})),
+          pages: [
+            _page([feature])
+          ],
+        );
+        await expectLater(
+          loader.load(),
+          throwsA(isA<MainRoadsNetworkIdentityException>()
+              .having((e) => e.parseError.field, 'field', 'properties.GlobalID')
+              .having((e) => e.parseError.featureIndex, 'feature', 0)
+              .having((e) => e.sourceContract.layerId, 'layer', 78)
+              .having((e) => e.sourceContract.sourceWkid, 'source WKID', 4283)
+              .having((e) => e.sourceContract.requestedOutputWkid,
+                  'output WKID', 4326)),
+        );
+      }
     });
   });
 }

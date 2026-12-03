@@ -85,6 +85,10 @@ On 2026-12-03, a live layer-78 GeoJSON query returned features without the
 retrieval fails before diagnostics can be displayed; no partial graph is
 published. This affects the existing live graph loader as well. Resolving the
 source identity contract is separate from inferring diagnostic associations.
+The loader now reports a typed `MainRoadsNetworkIdentityException` containing
+the source contract and structured parser failure when layer 78 has missing,
+invalid or duplicate `GlobalID`; it does not substitute `OBJECTID`. The
+standalone visualizer remains manual and uses the same fail-closed loader.
 
 To run the visualizer's isolated checks explicitly (not part of `flutter test`):
 
