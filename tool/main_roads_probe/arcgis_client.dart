@@ -166,6 +166,7 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           (format == 'geojson' && data['type'] != 'FeatureCollection') ||
           (data.containsKey('exceededTransferLimit') &&
               data['exceededTransferLimit'] is! bool) ||
+          (features.isEmpty && data['exceededTransferLimit'] == true) ||
           features.length > sampleSize) {
         throw const ProbeException(id, 'Malformed sampled query response');
       }
@@ -199,7 +200,8 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
       final valid = rows
           .map((r) => r['globalId'])
           .whereType<String>()
-          .where((v) => v.trim().isNotEmpty)
+          .map((v) => v.trim())
+          .where((v) => v.isNotEmpty)
           .toList();
       return {
         'responseMetadata': metadataFields(data),

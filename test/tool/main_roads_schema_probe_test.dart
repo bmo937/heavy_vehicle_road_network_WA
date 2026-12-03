@@ -3,11 +3,117 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_parser.dart';
 
 import '../../tool/main_roads_probe/analysis.dart';
 import '../../tool/main_roads_probe/arcgis_client.dart';
 import '../../tool/main_roads_probe/report.dart';
 import '../../tool/main_roads_probe/summary.dart';
+
+void _identityRegressionTests() {
+  test('counts normalized duplicate IDs like the production parser', () async {
+    final rows = [
+      for (final (index, id) in ['A', ' A ', '\tB\n'].indexed)
+        {
+          'OBJECTID': index + 1,
+          'GlobalID': id,
+          'ROAD': 'H001',
+          'ROUTE_NE_ID': 1,
+          'START_SLK': 0,
+          'END_SLK': 1,
+          'START_TRUE_DIST': 0,
+          'END_TRUE_DIST': 1,
+          'MAX_NETWORK': 3,
+        },
+    ];
+    final geometry = {
+      'type': 'LineString',
+      'coordinates': [
+        [115.8, -31.9],
+        [115.9, -32.0]
+      ],
+    };
+    final features = [
+      for (final row in rows)
+        {'type': 'Feature', 'properties': row, 'geometry': geometry}
+    ];
+    final a = _Adapter((o) {
+      if (o.uri.path.endsWith('/MapServer')) return _body({'layers': []});
+      if (!o.uri.path.endsWith('/query')) {
+        return _body({'id': 78, 'name': 'roads', 'fields': []});
+      }
+      final geo = o.uri.queryParameters['f'] == 'geojson';
+      return _body({
+        if (geo) 'type': 'FeatureCollection',
+        'features': geo
+            ? features
+            : [
+                for (final row in rows)
+                  {
+                    'attributes': row,
+                    'geometry': {'paths': []}
+                  }
+              ],
+      });
+    });
+
+    final result = await fetchLayer78IdentityEvidence(_dio(a));
+    expect(result['allRequestsSuccessful'], isTrue);
+    for (final key in ['esriJsonSample', 'geoJsonSample']) {
+      final sample = result[key] as Map;
+      expect(sample['duplicateValidGlobalIdCount'], 1);
+      expect(sample['invalidGlobalIdCount'], 0);
+      expect((sample['rows'] as List).map((row) => row['globalId']).toList(),
+          ['A', ' A ', '\tB\n']);
+    }
+    const parser = MainRoadsNetworkParser();
+    expect(
+      parser
+          .parseFeatureCollection({
+            'type': 'FeatureCollection',
+            'features': [features.last],
+          })
+          .single
+          .globalId,
+      'B',
+    );
+    expect(
+      () => parser.parseFeatureCollection({
+        'type': 'FeatureCollection',
+        'features': features,
+      }),
+      throwsA(isA<MainRoadsParseException>()
+          .having((e) => e.field, 'field', 'properties.GlobalID')
+          .having((e) => e.featureIndex, 'index', 1)
+          .having((e) => e.globalId, 'id', 'A')
+          .having((e) => e.problem, 'problem', contains('duplicate'))),
+    );
+  });
+
+  test('rejects empty samples with an exceeded transfer limit', () async {
+    final a = _Adapter((o) {
+      if (o.uri.path.endsWith('/MapServer')) return _body({'layers': []});
+      if (!o.uri.path.endsWith('/query')) {
+        return _body({'id': 78, 'name': 'roads', 'fields': []});
+      }
+      return _body({
+        if (o.uri.queryParameters['f'] == 'geojson')
+          'type': 'FeatureCollection',
+        'features': [],
+        'exceededTransferLimit': true,
+      });
+    });
+    final result = await fetchLayer78IdentityEvidence(_dio(a));
+    expect(result['allRequestsSuccessful'], isFalse);
+    for (final key in ['esriJsonSample', 'geoJsonSample']) {
+      final sample = result[key] as Map;
+      expect(sample['status'], 'failed');
+      expect(sample['error'], contains('Malformed sampled query response'));
+      expect((sample['query'] as Map)['f'],
+          key == 'esriJsonSample' ? 'json' : 'geojson');
+    }
+  });
+}
 
 class _Adapter implements HttpClientAdapter {
   final ResponseBody Function(RequestOptions) handler;
@@ -56,6 +162,7 @@ Segment _seg(int i,
 
 void main() {
   group('layer 78 identity evidence', () {
+    _identityRegressionTests();
     test('separates declarations and representation samples', () async {
       final a = _Adapter((o) {
         if (o.uri.path.endsWith('/MapServer')) {
