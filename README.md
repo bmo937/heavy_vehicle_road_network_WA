@@ -160,8 +160,8 @@ Navigation constraint source data
   -> complete network-specific Bridges / Intersections /
      With Conditions / Without Conditions retrieval
 
-Future constraint compiler
-  -> associates verified Main Roads semantics with RoadGraph
+Main Roads association diagnostics
+  -> reports candidate relationships without attaching constraints
 
 RoutingEngine
   -> remains generic
@@ -194,12 +194,32 @@ a truncated or failed page fails the whole retrieval.
   Nothing downloads until a network is selected, and widgets hold no transport
   code.
 
-This pipeline does not change route calculation. Retrieved datasets are not
-bound to graph nodes or edges and Main Roads condition semantics are not
-interpreted; Tandem Drive Network 1's inverse/exclusion-list semantics are not
-generalised to other networks. A future graph/routing visualiser should consume
-`NavigationNetworkData`, `RoadGraph` and `RoutingEngine` directly rather than
-reimplementing them.
+`MainRoadsAssociationAnalyzer` takes a `NavigationNetworkData` and the graph
+compiled from its exact road load result. It checks the network, layer,
+service, source CRS and transformation contracts before producing candidates.
+Because the retrieval key does not carry an alias-equivalence contract, a
+distinct source `latestWkid` is conservatively rejected even if a custom
+loader was configured to accept that alias.
+For bridge points it groups directed edges by their source road slice and
+reports slices within a configurable radius (30 m by default); for intersections
+it reports nearby connected graph nodes and their topologically possible
+directed movements. With/Without Conditions polylines report road slices
+sharing at least one exactly equal consecutive coordinate segment, not
+necessarily complete feature coverage. These are geometric observations, not
+verified associations. Unique means one candidate under the stated rule, not
+one authoritative match. Each result retains its source feature and contract,
+outcome, reason, candidates and distances where applicable. The report includes
+outcome counts and semantic/revision limitations.
+
+The analyzer does not modify the graph, attach constraints, interpret free text
+or infer access from layer names. Unmatched, ambiguous, malformed, incompatible
+and provenance-invalid features remain unbound. Network 1's special inverse
+restriction-list rule requires a separately verified exclusion list that this
+retrieval does not provide; it is not applied or generalized to Networks 2–10.
+No shared revision identifier exists, so equal service/CRS contracts or nearby
+retrieval times are not proof that the datasets have the same revision. The
+standalone visualizer can inspect these diagnostics; they do not change route
+calculation or represent heavy-vehicle compliance.
 
 ### Planning a route
 
