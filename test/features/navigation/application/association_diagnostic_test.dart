@@ -252,6 +252,57 @@ void main() {
         (sub.read() as AssociationDiagnosticsReady).report.data, same(three));
   });
 
+  test('selected diagnostics ignore late success and failure after refresh',
+      () async {
+    final calls = <Completer<MainRoadsAssociationReport>>[];
+    final inputs = <NavigationNetworkData>[];
+    create(
+        selection: true,
+        analysis: (data) {
+          inputs.add(data);
+          final result = Completer<MainRoadsAssociationReport>();
+          calls.add(result);
+          return result.future;
+        });
+    final states = <AssociationDiagnosticsState>[];
+    final sub = container.listen(
+        selectedAssociationDiagnosticsProvider, (_, next) => states.add(next));
+    addTearDown(sub.close);
+    final selection =
+        container.read(networkLayerSelectionProvider.notifier) as FakeSelection;
+    final olderNetwork = Fixture(network: 2).data;
+    final olderSnapshot = Fixture(network: 3).data;
+    final currentSnapshot = Fixture(network: 3).data;
+
+    selection.emit('Tandem Drive Network 2');
+    await settle();
+    navigation.emit(NavigationDataReady(olderNetwork));
+    await settle();
+    selection.emit('Tandem Drive Network 3');
+    await settle();
+    navigation.emit(NavigationDataReady(olderSnapshot));
+    await settle();
+    navigation.emit(NavigationDataLoading(currentSnapshot.network));
+    navigation.emit(NavigationDataReady(currentSnapshot));
+    await settle();
+    expect(inputs, [olderNetwork, olderSnapshot, currentSnapshot]);
+
+    calls[2].complete(report(currentSnapshot));
+    await settle();
+    final current = sub.read();
+    expect((current as AssociationDiagnosticsReady).report.data,
+        same(currentSnapshot));
+    final stateCount = states.length;
+    calls[0].complete(report(olderNetwork));
+    await settle();
+    expect(sub.read(), same(current));
+    expect(states, hasLength(stateCount));
+    calls[1].completeError(StateError('stale snapshot'));
+    await settle();
+    expect(sub.read(), same(current));
+    expect(states, hasLength(stateCount));
+  });
+
   test('source and analysis failures preserve error and recover', () async {
     final error = StateError('analysis');
     final trace = StackTrace.current;

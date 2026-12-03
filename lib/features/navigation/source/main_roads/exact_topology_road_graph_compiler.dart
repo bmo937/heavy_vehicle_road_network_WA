@@ -1,16 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-
 import '../../domain/road_edge.dart';
 import '../../domain/road_graph.dart';
 import '../../domain/road_node.dart';
 import 'main_roads_edge_builder.dart';
-import 'main_roads_association_diagnostics.dart';
 import 'main_roads_network_load_result.dart';
 import 'main_roads_network_segment.dart';
-import 'main_roads_road_graph_loader.dart';
-import 'navigation_network_data.dart';
 
 typedef _CoordinateKey = (double longitude, double latitude);
 
@@ -34,35 +29,13 @@ class ExactTopologyRoadGraphCompiler {
   ) =>
       identical(_compiledSnapshots[graph], loadResult);
 
-  /// Runs the diagnostic compilation and analysis together on a worker.
-  ///
-  /// The worker's snapshot is a copy. Rebind the returned graph to the
-  /// original snapshot only here, after the trusted worker compiled it.
-  static Future<MainRoadsAssociationReport> analyzeNavigation(
-    NavigationNetworkData data,
-  ) async {
-    final report = await compute(_analyzeNavigation, data);
-    final graph = RoadGraph(
-      nodes: report.graph.nodes,
-      edges: report.graph.edges,
-      constraints: report.graph.constraints,
-      sourceSnapshot: data.roads,
-    );
-    _compiledSnapshots[graph] = data.roads;
-    return MainRoadsAssociationReport(
-      data: data,
-      graph: graph,
-      features: report.features,
-      limitations: report.limitations,
-    );
-  }
-
-  static MainRoadsAssociationReport _analyzeNavigation(
-    NavigationNetworkData data,
-  ) {
-    final graph = compileLoadResult(data.roads).graph;
-    return const MainRoadsAssociationAnalyzer().analyze(data, graph);
-  }
+  /// Compiles a graph that can be transferred across isolates.
+  CompiledRoadGraphTransfer compileForTransfer(
+    MainRoadsNetworkLoadResult loadResult,
+  ) =>
+      CompiledRoadGraphTransfer._(
+        compile(loadResult.segments, roadLoadResult: loadResult),
+      );
 
   RoadGraph compile(
     Iterable<MainRoadsNetworkSegment> source, {
@@ -184,6 +157,25 @@ class ExactTopologyRoadGraphCompiler {
       _compiledSnapshots[graph] = roadLoadResult;
     }
     return graph;
+  }
+}
+
+/// A compiler-produced graph whose isolate-local provenance can be restored.
+class CompiledRoadGraphTransfer {
+  const CompiledRoadGraphTransfer._(this.graph);
+
+  final RoadGraph graph;
+
+  /// [original] must be the snapshot sent to the compiling isolate.
+  RoadGraph rebindTo(MainRoadsNetworkLoadResult original) {
+    final rebound = RoadGraph(
+      nodes: graph.nodes,
+      edges: graph.edges,
+      constraints: graph.constraints,
+      sourceSnapshot: original,
+    );
+    ExactTopologyRoadGraphCompiler._compiledSnapshots[rebound] = original;
+    return rebound;
   }
 }
 
