@@ -152,6 +152,18 @@ void main() {
     expect(report.count(AssociationOutcome.incompatible), 2);
     expect(report.features.every((e) => e.edges.isEmpty), isTrue);
   });
+
+  test('matching but contradictory CRS contracts are rejected', () {
+    final report = Fixture(
+      latestWkid: 7844,
+      bridges: [
+        feature({}, coordinates: [115, -32])
+      ],
+    ).analyze();
+    expect(
+        report.features.single.outcome, AssociationOutcome.provenanceMismatch);
+    expect(report.features.single.edges, isEmpty);
+  });
 }
 
 class Fixture {
@@ -163,6 +175,7 @@ class Fixture {
     List<Map<String, dynamic>> withoutConditions = const [],
     bool disconnected = false,
     bool badBridgeCrs = false,
+    int? latestWkid,
   }) {
     final selected = TandemDriveNetwork(network);
     final layers = loadRealCatalogue().layersFor(selected);
@@ -182,7 +195,7 @@ class Fixture {
           layerId: id,
           layerName: name,
           sourceWkid: wkid,
-          sourceLatestWkid: null,
+          sourceLatestWkid: latestWkid,
           requestedOutputWkid: 4326,
           retrievedAt: DateTime.utc(2025),
           datumTransformationRequested: false,

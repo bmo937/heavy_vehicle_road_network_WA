@@ -398,6 +398,7 @@ bool _networkMatches(Object? value, int network) {
 bool _matchesKey(MainRoadsNetworkSourceContract c, NavigationNetworkKey key) =>
     c.serviceUrl == key.serviceUrl &&
     key.acceptedSourceWkids.contains(c.sourceWkid) &&
+    (c.sourceLatestWkid == null || c.sourceLatestWkid == c.sourceWkid) &&
     c.requestedOutputWkid == key.requestedOutputWkid &&
     c.requestedOutputWkid == 4326 &&
     c.datumTransformation == key.datumTransformation &&

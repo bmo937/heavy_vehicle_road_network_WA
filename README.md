@@ -197,6 +197,9 @@ a truncated or failed page fails the whole retrieval.
 `MainRoadsAssociationAnalyzer` takes a `NavigationNetworkData` and the graph
 compiled from its exact road load result. It checks the network, layer,
 service, source CRS and transformation contracts before producing candidates.
+Because the retrieval key does not carry an alias-equivalence contract, a
+distinct source `latestWkid` is conservatively rejected even if a custom
+loader was configured to accept that alias.
 For bridge points it groups directed edges by their source road slice and
 reports slices within a configurable radius (30 m by default); for intersections
 it reports nearby connected graph nodes and their topologically possible
