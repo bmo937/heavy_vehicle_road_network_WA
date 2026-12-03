@@ -26,7 +26,8 @@ String renderReport(Map<String, dynamic> s) {
           (s['layer78IdentityEvidence'] as Map)['allRequestsSuccessful'] ==
               true)) {
     b.writeln(
-        '**Run status: COMPLETE** (all layers fetched with full pagination).');
+        '**Run status: pagination ended without a reported transfer limit** '
+        '(snapshot completeness was not independently verified).');
   } else {
     b.writeln('**Run status: INCOMPLETE - do not rely on this report.**');
     for (final e in failed.entries) {
@@ -97,6 +98,8 @@ String renderReport(Map<String, dynamic> s) {
   b
     ..writeln(
         '- Geometry was not sampled; no spatial validation of intersections or joins was performed.')
+    ..writeln(
+        '- Attribute pagination relies on the service transfer-limit flag; counts and OBJECTID sets are not independently verified by this schema probe.')
     ..writeln(
         '- "Ambiguous" means multiple layer-78 candidates; no candidate was forced.')
     ..writeln(

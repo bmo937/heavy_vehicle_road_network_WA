@@ -116,6 +116,9 @@ Options: `--output-report=PATH`, `--output-json=PATH`, `--sample-limit=N` (defau
 
 Writes `docs/main_roads_schema_investigation.md` and `tool/output/main_roads_schema_summary.json`.
 Exits with code 2 and marks the report INCOMPLETE if any layer fails or pagination is partial.
+The schema probe relies on the transfer-limit flag and does not independently
+verify counts or OBJECTID sets. Its pagination status is not a guarantee of
+complete-snapshot retrieval; production uses stricter checks.
 
 For the identity investigation alone, use `--identity-only` (also exits 2 if
 any identity request fails). It records service and layer metadata separately
