@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roads_map/features/navigation/application/routing/graph_pathfinder.dart';
 import 'package:roads_map/features/navigation/application/routing/routing_engine.dart';
@@ -13,6 +14,11 @@ import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_con
 import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_graph_constraints.dart';
 
 import 'tandem_drive_test_support.dart' as fixtures;
+
+CompiledRoadGraphTransfer compileForTransfer(
+  MainRoadsNetworkLoadResult snapshot,
+) =>
+    const ExactTopologyRoadGraphCompiler().compileForTransfer(snapshot);
 
 class CountingRoadLoadResult extends MainRoadsNetworkLoadResult {
   CountingRoadLoadResult(MainRoadsNetworkLoadResult source)
@@ -447,6 +453,61 @@ void main() {
     expect(
       () => binding.attach(staleGraph, roadLoadResult: staleSnapshot),
       throwsArgumentError,
+    );
+  });
+
+  test('transferred graphs reject other snapshots before restoring trust',
+      () async {
+    final otherSnapshot = fixtures.roadLoadResult([
+      withMax(
+        fixtures.segment('a', [
+          [fixtures.c(115, -32), fixtures.c(116.1, -32)],
+        ]),
+        4,
+      ),
+      segments.last,
+    ], sourceContract: roadSnapshot.sourceContract);
+    final equivalentSnapshot = fixtures.roadLoadResult(
+      roadSnapshot.segments,
+      sourceContract: roadSnapshot.sourceContract,
+    );
+    final transfer = await compute(compileForTransfer, otherSnapshot);
+
+    expect(() => transfer.rebindTo(roadSnapshot), throwsArgumentError);
+    expect(() => transfer.rebindTo(equivalentSnapshot), throwsArgumentError);
+    final rebound = transfer.rebindTo(otherSnapshot);
+    expect(
+      ExactTopologyRoadGraphCompiler.compiledFrom(rebound, otherSnapshot),
+      isTrue,
+    );
+    expect(
+      ExactTopologyRoadGraphCompiler.compiledFrom(rebound, roadSnapshot),
+      isFalse,
+    );
+    final binding = bind(constraints: fixtures.compile({}, {}));
+    final relabeled = RoadGraph(
+      nodes: rebound.nodes,
+      edges: rebound.edges,
+      sourceSnapshot: roadSnapshot,
+    );
+    expect(
+      ExactTopologyRoadGraphCompiler.compiledFrom(relabeled, roadSnapshot),
+      isFalse,
+    );
+    expect(
+      () => binding.attach(relabeled, roadLoadResult: roadSnapshot),
+      throwsArgumentError,
+    );
+
+    final originalTransfer = await compute(compileForTransfer, roadSnapshot);
+    expect(() => originalTransfer.rebindTo(equivalentSnapshot),
+        throwsArgumentError);
+    final originalRebound = originalTransfer.rebindTo(roadSnapshot);
+    expect(
+      binding
+          .attach(originalRebound, roadLoadResult: roadSnapshot)
+          .canTraverseEdge(a, network(2)),
+      isTrue,
     );
   });
 

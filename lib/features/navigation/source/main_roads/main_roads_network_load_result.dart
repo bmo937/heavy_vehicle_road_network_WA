@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'main_roads_network_segment.dart';
 
 /// A complete GeoJSON FeatureCollection and the contract it was retrieved
@@ -67,6 +69,23 @@ class MainRoadsNetworkLoadResult {
     required this.retrievedFeatureCount,
     required this.sourceContract,
   }) : segments = List.unmodifiable(segments);
+
+  // Value identity survives isolate copies, unlike object identity.
+  final String _snapshotIdentity = _newSnapshotIdentity();
+
+  static String _newSnapshotIdentity() {
+    final random = Random.secure();
+    return List.generate(32, (_) => random.nextInt(256))
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
+  /// Whether two load results are copies of the same snapshot across isolates.
+  static bool sameSnapshot(
+    MainRoadsNetworkLoadResult a,
+    MainRoadsNetworkLoadResult b,
+  ) =>
+      a._snapshotIdentity == b._snapshotIdentity;
 
   final List<MainRoadsNetworkSegment> segments;
   final int pageCount;

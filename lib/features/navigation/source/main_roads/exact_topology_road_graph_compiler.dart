@@ -35,6 +35,7 @@ class ExactTopologyRoadGraphCompiler {
   ) =>
       CompiledRoadGraphTransfer._(
         compile(loadResult.segments, roadLoadResult: loadResult),
+        loadResult,
       );
 
   RoadGraph compile(
@@ -162,12 +163,16 @@ class ExactTopologyRoadGraphCompiler {
 
 /// A compiler-produced graph whose isolate-local provenance can be restored.
 class CompiledRoadGraphTransfer {
-  const CompiledRoadGraphTransfer._(this.graph);
+  const CompiledRoadGraphTransfer._(this.graph, this._snapshot);
 
   final RoadGraph graph;
+  final MainRoadsNetworkLoadResult _snapshot;
 
   /// [original] must be the snapshot sent to the compiling isolate.
   RoadGraph rebindTo(MainRoadsNetworkLoadResult original) {
+    if (!MainRoadsNetworkLoadResult.sameSnapshot(_snapshot, original)) {
+      throw ArgumentError('Graph and original must use the same road snapshot');
+    }
     final rebound = RoadGraph(
       nodes: graph.nodes,
       edges: graph.edges,
