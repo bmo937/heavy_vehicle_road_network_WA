@@ -6,11 +6,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:roads_map/features/navigation/application/navigation_data/navigation_data_repository.dart';
+import 'package:roads_map/features/navigation/application/state/association_diagnostic_providers.dart';
 import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_node.dart';
 import 'package:roads_map/features/navigation/domain/routing/route_result.dart';
 import 'package:roads_map/features/navigation/domain/source_coordinate.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_association_diagnostics.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_association_export.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_navigation_data_source.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_client.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_loader.dart';
@@ -103,10 +105,13 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
         TandemDriveNetwork(selected),
       );
       if (!mounted || request != generation) return;
-      final result = compileLoadResult(data.roads);
-      final report = const MainRoadsAssociationAnalyzer().analyze(
-        data,
-        result.graph,
+      final report = await analyzeNavigationAssociations(data);
+      if (!mounted || request != generation) return;
+      final result = MainRoadsRoadGraphResult(
+        graph: report.graph,
+        sourceContract: data.roads.sourceContract,
+        pageCount: data.roads.pageCount,
+        sourceFeatureCount: data.roads.segments.length,
       );
       final live = VisualizerModel(
         result.graph,
@@ -126,6 +131,22 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
         loading = false;
         status = 'Diagnostic load failed: $error';
       });
+    }
+  }
+
+  Future<void> copyDiagnostics(MainRoadsAssociationReport report) async {
+    try {
+      final json = exportMainRoadsAssociationReport(report);
+      await Clipboard.setData(ClipboardData(text: json));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Diagnostic JSON copied to clipboard.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Diagnostic export failed: $error')),
+      );
     }
   }
 
@@ -365,6 +386,10 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
       const Divider(),
       Text('Diagnostic candidates (Network ${report.data.network.number})',
           style: const TextStyle(fontWeight: FontWeight.bold)),
+      OutlinedButton(
+        onPressed: () => copyDiagnostics(report),
+        child: const Text('Copy diagnostic JSON'),
+      ),
       Text(
           'Total: ${report.features.length}; unverified semantics: ${report.unsupportedSemanticsCount}'),
       for (final outcome in AssociationOutcome.values)

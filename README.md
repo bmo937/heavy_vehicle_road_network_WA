@@ -161,6 +161,7 @@ Navigation constraint source data
      With Conditions / Without Conditions retrieval
 
 Main Roads association diagnostics
+  -> production exact-topology graph compiled from that same road snapshot
   -> reports candidate relationships without attaching constraints
 
 RoutingEngine
@@ -193,6 +194,15 @@ a truncated or failed page fails the whole retrieval.
   `Failure`) exposes the state; `select(network)` and `refresh()` drive it.
   Nothing downloads until a network is selected, and widgets hold no transport
   code.
+- `selectedAssociationDiagnosticsProvider` is an opt-in observer of the app's
+  selected layer. For Tandem Drive Networks 1–10 it selects the corresponding
+  navigation data and analyses a graph compiled from that exact road snapshot;
+  other selected families yield an unsupported state. It exposes idle, loading,
+  ready, limited and failure states. Refresh using
+  `navigationDataProvider.notifier.refresh()` re-fetches and re-analyses the
+  current network. Superseded retrievals and analyses cannot replace the
+  current selection. The existing route graph and route calculations are not
+  modified by these observations.
 
 `MainRoadsAssociationAnalyzer` takes a `NavigationNetworkData` and the graph
 compiled from its exact road load result. It checks the network, layer,
@@ -210,6 +220,13 @@ verified associations. Unique means one candidate under the stated rule, not
 one authoritative match. Each result retains its source feature and contract,
 outcome, reason, candidates and distances where applicable. The report includes
 outcome counts and semantic/revision limitations.
+
+Ambiguous means multiple candidates satisfy the diagnostic rule; unmatched
+means none do. Incompatible means the input or geometry could not be analysed,
+and provenance mismatch means the source, graph snapshot or coordinate
+contract could not be safely compared. None of these classifications establishes
+whether travel is permitted. Even when all source contracts match, the
+separately retrieved layers are not proven to share a revision.
 
 The analyzer does not modify the graph, attach constraints, interpret free text
 or infer access from layer names. Unmatched, ambiguous, malformed, incompatible

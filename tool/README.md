@@ -65,6 +65,14 @@ details and counts instead. Polyline matches require an exactly shared
 consecutive segment and do not establish full coverage. Analysis uses a 30 m
 point search radius, not an authoritative matching tolerance.
 
+After loading diagnostics, choose **Copy diagnostic JSON** and paste the
+clipboard into a file for comparison. The export includes network and source
+contracts, outcome counts, original features, candidate identities and
+measurements, reasons and limitations. Object keys and diagnostic collections
+are ordered deterministically; retrieval timestamps are omitted because they
+are not source revisions. Coordinates and other source arrays retain their
+original order. This artefact is not evidence of route compliance.
+
 Candidates are diagnostic only: even a unique candidate does not become a
 restriction, and category names or possible turns do not establish access
 semantics. No common source revision or verified Network 1 exclusion list is
