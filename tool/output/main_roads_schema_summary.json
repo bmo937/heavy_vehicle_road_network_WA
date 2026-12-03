@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-03T12:21:12.116986Z",
+  "sourceService": "https://gisservices.mainroads.wa.gov.au/arcgis/rest/services/OpenData/HVS_Networks_DataPortal/MapServer",
+  "allLayersCompleteAndSuccessful": false,
+  "failedLayers": {},
+  "incompleteLayers": {},
+  "layer78IdentityEvidence": {
+    "layerId": 78,
+    "sampleSize": 10,
+    "sampleIsCompleteSnapshot": false,
+    "note": "Samples cannot establish identifier stability across revisions.",
+    "serviceMetadata": {
+      "status": "failed",
+      "error": "Request failed: connectionError status=null"
+    },
+    "layerMetadata": {
+      "status": "failed",
+      "error": "Request failed: connectionError status=null"
+    },
+    "esriJsonSample": {
+      "status": "failed",
+      "error": "Request failed: connectionError status=null"
+    },
+    "geoJsonSample": {
+      "status": "failed",
+      "error": "Request failed: connectionError status=null"
+    },
+    "allRequestsSuccessful": false
+  },
+  "identityOnly": true
+}

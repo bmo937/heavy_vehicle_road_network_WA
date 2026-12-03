@@ -14,9 +14,20 @@ String renderReport(Map<String, dynamic> s) {
 
   final failed = (s['failedLayers'] as Map).cast<String, dynamic>();
   final incomplete = (s['incompleteLayers'] as Map).cast<String, dynamic>();
-  if (s['allLayersCompleteAndSuccessful'] == true) {
+  if (s['identityOnly'] == true) {
+    final success =
+        (s['layer78IdentityEvidence'] as Map?)?['allRequestsSuccessful'] ==
+            true;
     b.writeln(
-        '**Run status: COMPLETE** (all layers fetched with full pagination).');
+        '**Identity-only run: ${success ? 'sample requests succeeded' : 'INCOMPLETE'}** '
+        '(full-layer investigation was not run).');
+  } else if (s['allLayersCompleteAndSuccessful'] == true &&
+      (s['layer78IdentityEvidence'] == null ||
+          (s['layer78IdentityEvidence'] as Map)['allRequestsSuccessful'] ==
+              true)) {
+    b.writeln(
+        '**Run status: pagination ended without a reported transfer limit** '
+        '(snapshot completeness was not independently verified).');
   } else {
     b.writeln('**Run status: INCOMPLETE - do not rely on this report.**');
     for (final e in failed.entries) {
@@ -67,6 +78,12 @@ String renderReport(Map<String, dynamic> s) {
     b.writeln('## Layer 78 - Tandem Drive 1-10 All Networks\n');
     block('Summary', l);
   }
+  if (s['layer78IdentityEvidence'] != null) {
+    b.writeln('## Layer 78 identity evidence\n');
+    b.writeln('Metadata declarations and bounded query samples are separate. '
+        'Samples are not a complete snapshot and do not establish stability.\n');
+    block('Metadata and representation samples', s['layer78IdentityEvidence']);
+  }
   layerTable(
       'Bridges (29, 34, 74)', (s['bridges'] as Map?)?.cast<String, dynamic>());
   layerTable('With/Without Conditions (31, 32, 36, 37, 76, 77)',
@@ -81,6 +98,8 @@ String renderReport(Map<String, dynamic> s) {
   b
     ..writeln(
         '- Geometry was not sampled; no spatial validation of intersections or joins was performed.')
+    ..writeln(
+        '- Attribute pagination relies on the service transfer-limit flag; counts and OBJECTID sets are not independently verified by this schema probe.')
     ..writeln(
         '- "Ambiguous" means multiple layer-78 candidates; no candidate was forced.')
     ..writeln(

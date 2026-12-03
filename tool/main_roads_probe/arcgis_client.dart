@@ -85,6 +85,149 @@ Future<Map<String, dynamic>> fetchLayerMetadata(Dio dio, int layerId,
     _get(dio, layerId,
         layerUri(layerId, query: {'f': 'json'}, baseUrl: baseUrl));
 
+/// Collects independent metadata and bounded response samples, not a snapshot.
+Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
+  Dio dio, {
+  String baseUrl = investigationBaseUrl,
+  int sampleSize = 10,
+}) async {
+  if (sampleSize <= 0) throw ArgumentError.value(sampleSize, 'sampleSize');
+  const id = 78;
+  final evidence = <String, dynamic>{
+    'layerId': id,
+    'sampleSize': sampleSize,
+    'sampleIsCompleteSnapshot': false,
+    'note': 'Samples cannot establish identifier stability across revisions.',
+  };
+
+  Future<void> capture(String key, Future<Map<String, dynamic>> Function() f,
+      {Map<String, dynamic> context = const {}}) async {
+    try {
+      evidence[key] = {'status': 'success', ...context, ...await f()};
+    } on ProbeException catch (e) {
+      evidence[key] = {'status': 'failed', ...context, 'error': e.message};
+    }
+  }
+
+  Map<String, dynamic> metadataFields(Map<String, dynamic> data) => {
+        for (final key in [
+          'currentVersion',
+          'name',
+          'capabilities',
+          'supportedQueryFormats',
+          'objectIdField',
+          'objectIdFieldName',
+          'globalIdField',
+          'globalIdFieldName',
+          'uniqueIdField',
+          'hasVersionedData',
+          'editingInfo',
+          'fields',
+        ])
+          if (data.containsKey(key)) key: data[key],
+      };
+
+  await capture('serviceMetadata', () async {
+    final data = await _get(
+        dio, id, Uri.parse(baseUrl).replace(queryParameters: {'f': 'json'}));
+    if (data['layers'] is! List) {
+      throw const ProbeException(
+          id, 'Malformed service metadata: missing layers');
+    }
+    return metadataFields(data);
+  });
+  await capture('layerMetadata', () async {
+    final data = await fetchLayerMetadata(dio, id, baseUrl: baseUrl);
+    if (data['id'] != id ||
+        data['name'] is! String ||
+        data['fields'] is! List) {
+      throw const ProbeException(id, 'Malformed layer 78 metadata');
+    }
+    return metadataFields(data);
+  });
+
+  for (final format in ['json', 'geojson']) {
+    final query = {
+      'where': '1=1',
+      'outFields': '*',
+      'returnGeometry': 'true',
+      'orderByFields': 'OBJECTID',
+      'outSR': '4326',
+      'resultOffset': '0',
+      'resultRecordCount': '$sampleSize',
+      'f': format,
+    };
+    await capture(format == 'json' ? 'esriJsonSample' : 'geoJsonSample',
+        () async {
+      final data = await _get(
+          dio, id, layerUri(id, path: 'query', query: query, baseUrl: baseUrl));
+      final features = data['features'];
+      if (features is! List ||
+          (format == 'geojson' && data['type'] != 'FeatureCollection') ||
+          (data.containsKey('exceededTransferLimit') &&
+              data['exceededTransferLimit'] is! bool) ||
+          (features.isEmpty && data['exceededTransferLimit'] == true) ||
+          features.length > sampleSize) {
+        throw const ProbeException(id, 'Malformed sampled query response');
+      }
+      final rows = <Map<String, dynamic>>[];
+      for (final feature in features) {
+        final attrs = feature is Map
+            ? feature[format == 'json' ? 'attributes' : 'properties']
+            : null;
+        if (attrs is! Map) {
+          throw const ProbeException(
+              id, 'Sample feature has no attributes/properties');
+        }
+        final geometry = feature['geometry'];
+        if (geometry is! Map ||
+            (format == 'json' && geometry['paths'] is! List) ||
+            (format == 'geojson' &&
+                (!['LineString', 'MultiLineString']
+                        .contains(geometry['type']) ||
+                    geometry['coordinates'] is! List))) {
+          throw const ProbeException(
+              id, 'Sample feature has malformed geometry');
+        }
+        rows.add({
+          'objectId': attrs['OBJECTID'],
+          'globalIdPresent': attrs.containsKey('GlobalID'),
+          'globalId': attrs['GlobalID'],
+          if (format == 'geojson' && feature.containsKey('id'))
+            'geoJsonFeatureId': feature['id'],
+        });
+      }
+      final valid = rows
+          .map((r) => r['globalId'])
+          .whereType<String>()
+          .map((v) => v.trim())
+          .where((v) => v.isNotEmpty)
+          .toList();
+      return {
+        'responseMetadata': metadataFields(data),
+        'sampledFeatureCount': rows.length,
+        'exceededTransferLimit': data['exceededTransferLimit'],
+        'missingGlobalIdCount':
+            rows.where((r) => r['globalIdPresent'] == false).length,
+        'invalidGlobalIdCount': rows.where((r) {
+          final v = r['globalId'];
+          return r['globalIdPresent'] == true &&
+              (v is! String || v.trim().isEmpty);
+        }).length,
+        'duplicateValidGlobalIdCount': valid.length - valid.toSet().length,
+        'rows': rows,
+      };
+    }, context: {'query': query});
+  }
+  evidence['allRequestsSuccessful'] = [
+    'serviceMetadata',
+    'layerMetadata',
+    'esriJsonSample',
+    'geoJsonSample'
+  ].every((key) => (evidence[key] as Map)['status'] == 'success');
+  return evidence;
+}
+
 /// Fetches every attribute row (no geometry) using resultOffset/resultRecordCount.
 /// Stops only when the service stops reporting `exceededTransferLimit` (or
 /// returns an empty page). If [maxPages] is hit the result is marked incomplete.

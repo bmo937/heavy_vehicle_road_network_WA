@@ -116,6 +116,27 @@ Options: `--output-report=PATH`, `--output-json=PATH`, `--sample-limit=N` (defau
 
 Writes `docs/main_roads_schema_investigation.md` and `tool/output/main_roads_schema_summary.json`.
 Exits with code 2 and marks the report INCOMPLETE if any layer fails or pagination is partial.
+The schema probe relies on the transfer-limit flag and does not independently
+verify counts or OBJECTID sets. Its pagination status is not a guarantee of
+complete-snapshot retrieval; production uses stricter checks.
+
+For the identity investigation alone, use `--identity-only` (also exits 2 if
+any identity request fails). It records service and layer metadata separately
+from bounded, ordered layer-78 Esri JSON and GeoJSON geometry-query samples.
+Each sample records the exact parameters, identity values, missing/invalid and
+duplicate counts, and transfer-limit flag. It is not a complete snapshot:
+uniqueness in a sample, matching OBJECTIDs, or a field name alone does not prove
+stable provenance. Compare the same OBJECTIDs across representations and
+repeat across authoritative source revisions before considering any production
+contract change. The full probe includes the same identity section; failures
+remain visible in the report and cause a nonzero exit.
+
+On 2026-12-03 this sandbox could not resolve the service hostname. No metadata
+or representation comparison was captured here; run the probe from a network
+with access (the manually dispatched schema workflow uploads its output).
+The prior observation of a GeoJSON response without `GlobalID` remains
+insufficient to establish whether another representation supplies a stable
+identifier. Production continues to require `GlobalID` and fails closed.
 
 ## Tests (no network)
 
