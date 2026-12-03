@@ -13,6 +13,7 @@ Future<void> main(List<String> args) async {
   var reportPath = 'docs/main_roads_schema_investigation.md';
   var jsonPath = 'tool/output/main_roads_schema_summary.json';
   var sampleLimit = 3;
+  var identityOnly = false;
   for (final a in args) {
     if (a.startsWith('--output-report=')) {
       reportPath = a.substring('--output-report='.length);
@@ -24,6 +25,8 @@ Future<void> main(List<String> args) async {
         stderr.writeln('Invalid --sample-limit');
         exit(64);
       }
+    } else if (a == '--identity-only') {
+      identityOnly = true;
     } else {
       stderr.writeln('Unknown argument: $a');
       exit(64);
@@ -39,7 +42,7 @@ Future<void> main(List<String> args) async {
   final dio = buildProbeDio();
   final layers = <int, LayerData>{};
   final failures = <int, String>{};
-  for (final id in ids) {
+  for (final id in identityOnly ? <int>[] : ids) {
     stdout.writeln('Fetching layer $id ...');
     try {
       final d = await fetchAllAttributes(dio, id);
@@ -61,6 +64,12 @@ Future<void> main(List<String> args) async {
     sampleLimit: sampleLimit,
     generatedAt: DateTime.now().toUtc().toIso8601String(),
   );
+  final identityEvidence = await fetchLayer78IdentityEvidence(dio);
+  summary['layer78IdentityEvidence'] = identityEvidence;
+  summary['identityOnly'] = identityOnly;
+  if (identityOnly) {
+    summary['allLayersCompleteAndSuccessful'] = false;
+  }
   File(jsonPath)
     ..parent.createSync(recursive: true)
     ..writeAsStringSync(
@@ -70,9 +79,10 @@ Future<void> main(List<String> args) async {
     ..writeAsStringSync(renderReport(summary));
   stdout.writeln('Wrote $reportPath and $jsonPath');
 
-  if (summary['allLayersCompleteAndSuccessful'] != true) {
+  if ((!identityOnly && summary['allLayersCompleteAndSuccessful'] != true) ||
+      identityEvidence['allRequestsSuccessful'] != true) {
     stderr.writeln(
-        'Run INCOMPLETE: see failedLayers/incompleteLayers in the report.');
+        'Run INCOMPLETE: see layer and identity failures in the report.');
     exit(2);
   }
 }

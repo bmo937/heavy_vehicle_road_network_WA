@@ -14,7 +14,17 @@ String renderReport(Map<String, dynamic> s) {
 
   final failed = (s['failedLayers'] as Map).cast<String, dynamic>();
   final incomplete = (s['incompleteLayers'] as Map).cast<String, dynamic>();
-  if (s['allLayersCompleteAndSuccessful'] == true) {
+  if (s['identityOnly'] == true) {
+    final success =
+        (s['layer78IdentityEvidence'] as Map?)?['allRequestsSuccessful'] ==
+            true;
+    b.writeln(
+        '**Identity-only run: ${success ? 'sample requests succeeded' : 'INCOMPLETE'}** '
+        '(full-layer investigation was not run).');
+  } else if (s['allLayersCompleteAndSuccessful'] == true &&
+      (s['layer78IdentityEvidence'] == null ||
+          (s['layer78IdentityEvidence'] as Map)['allRequestsSuccessful'] ==
+              true)) {
     b.writeln(
         '**Run status: COMPLETE** (all layers fetched with full pagination).');
   } else {
@@ -66,6 +76,12 @@ String renderReport(Map<String, dynamic> s) {
     final l = Map<String, dynamic>.from(s['layer78'] as Map);
     b.writeln('## Layer 78 - Tandem Drive 1-10 All Networks\n');
     block('Summary', l);
+  }
+  if (s['layer78IdentityEvidence'] != null) {
+    b.writeln('## Layer 78 identity evidence\n');
+    b.writeln('Metadata declarations and bounded query samples are separate. '
+        'Samples are not a complete snapshot and do not establish stability.\n');
+    block('Metadata and representation samples', s['layer78IdentityEvidence']);
   }
   layerTable(
       'Bridges (29, 34, 74)', (s['bridges'] as Map?)?.cast<String, dynamic>());

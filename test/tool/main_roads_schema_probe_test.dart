@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/main_roads_probe/analysis.dart';
 import '../../tool/main_roads_probe/arcgis_client.dart';
+import '../../tool/main_roads_probe/report.dart';
 import '../../tool/main_roads_probe/summary.dart';
 
 class _Adapter implements HttpClientAdapter {
@@ -54,6 +55,95 @@ Segment _seg(int i,
     });
 
 void main() {
+  group('layer 78 identity evidence', () {
+    test('separates declarations and representation samples', () async {
+      final a = _Adapter((o) {
+        if (o.uri.path.endsWith('/MapServer')) {
+          return _body({'supportedQueryFormats': 'JSON, geoJSON'});
+        }
+        if (!o.uri.path.endsWith('/query')) {
+          return _body({
+            'objectIdField': 'OBJECTID',
+            'globalIdField': '',
+            'fields': [
+              {'name': 'OBJECTID', 'type': 'esriFieldTypeOID'}
+            ],
+          });
+        }
+        final geo = o.uri.queryParameters['f'] == 'geojson';
+        final attrs = [
+          {'OBJECTID': 1, 'GlobalID': 'A'},
+          {'OBJECTID': 2, 'GlobalID': ''},
+          {'OBJECTID': 3},
+          {'OBJECTID': 4, 'GlobalID': 'A'},
+          {'OBJECTID': 5, 'GlobalID': 7},
+        ];
+        return _body({
+          if (geo) 'type': 'FeatureCollection',
+          'features': [
+            for (final row in attrs)
+              geo
+                  ? {
+                      'type': 'Feature',
+                      'id': row['OBJECTID'],
+                      'properties': row
+                    }
+                  : {'attributes': row}
+          ],
+          'exceededTransferLimit': true,
+        });
+      });
+      final result = await fetchLayer78IdentityEvidence(_dio(a));
+      expect(result['allRequestsSuccessful'], isTrue);
+      expect(result['sampleIsCompleteSnapshot'], isFalse);
+      expect((result['serviceMetadata'] as Map)['supportedQueryFormats'],
+          'JSON, geoJSON');
+      expect((result['layerMetadata'] as Map)['globalIdField'], '');
+      for (final key in ['esriJsonSample', 'geoJsonSample']) {
+        final sample = result[key] as Map;
+        expect(sample['sampledFeatureCount'], 5);
+        expect(sample['missingGlobalIdCount'], 1);
+        expect(sample['invalidGlobalIdCount'], 2);
+        expect(sample['duplicateValidGlobalIdCount'], 1);
+        expect(sample['exceededTransferLimit'], isTrue);
+        expect((sample['query'] as Map)['outSR'], '4326');
+        expect((sample['query'] as Map)['returnGeometry'], 'true');
+      }
+      expect(
+          ((result['geoJsonSample'] as Map)['rows'] as List)
+              .first['geoJsonFeatureId'],
+          1);
+      expect(a.requests.length, 4);
+    });
+
+    test('reports individual query errors without treating them as empty',
+        () async {
+      final a = _Adapter((o) {
+        if (!o.uri.path.endsWith('/query')) return _body({});
+        if (o.uri.queryParameters['f'] == 'geojson') {
+          return _body({
+            'error': {'message': 'format unsupported'}
+          });
+        }
+        return _body({
+          'features': [1]
+        });
+      });
+      final result = await fetchLayer78IdentityEvidence(_dio(a));
+      expect(result['allRequestsSuccessful'], isFalse);
+      expect((result['geoJsonSample'] as Map)['error'],
+          contains('format unsupported'));
+      expect((result['esriJsonSample'] as Map)['error'],
+          contains('no attributes'));
+      final summary = buildSummary(
+          layers: {}, failures: {}, sampleLimit: 0, generatedAt: 't');
+      summary['identityOnly'] = true;
+      summary['layer78IdentityEvidence'] = result;
+      expect(renderReport(summary), contains('Identity-only run: INCOMPLETE'));
+      expect(renderReport(summary), contains('format unsupported'));
+    });
+  });
+
   group('intervalsOverlap', () {
     test('overlapping, disjoint and touching ranges', () {
       expect(
