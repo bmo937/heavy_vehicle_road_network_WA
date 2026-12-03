@@ -127,6 +127,12 @@ void main() {
         .analyze();
     expect(
         badCrs.features.single.outcome, AssociationOutcome.provenanceMismatch);
+    final emptyBadCrs = Fixture(badBridgeCrs: true).analyze();
+    expect(emptyBadCrs.features, isEmpty);
+    expect(
+        emptyBadCrs.limitations
+            .any((s) => s.contains('bridges source provenance')),
+        isTrue);
   });
 
   test('invalid line and geometry types remain unbound', () {

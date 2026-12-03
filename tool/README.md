@@ -51,7 +51,26 @@ bindings do not exist in production. No live restrictions are invented, loaded
 as graph associations, or represented by the synthetic switch. Network 1's
 MAX_NETWORK view is only a metadata visualization, not its eligibility rule.
 The source retrieval's mixed-revision and exact-topology limitations in the
-root README also apply. Source constraint layers are not displayed here.
+root README also apply.
+
+Choose a network and **Load selected network diagnostics** to retrieve its
+complete navigation data via the production repository, compile its road
+snapshot and run `MainRoadsAssociationAnalyzer`. The panel shows outcome counts,
+source and revision limitations, and previous/next feature details including
+candidate edge IDs, node IDs, distances and possible directed movements.
+Source points are cyan for one candidate, amber for multiple candidates and red
+for no candidates. Selected candidate edges or nodes are purple. Malformed or
+provenance-invalid features may lack a safely drawable point; inspect their
+details and counts instead. Polyline matches require an exactly shared
+consecutive segment and do not establish full coverage. Analysis uses a 30 m
+point search radius, not an authoritative matching tolerance.
+
+Candidates are diagnostic only: even a unique candidate does not become a
+restriction, and category names or possible turns do not establish access
+semantics. No common source revision or verified Network 1 exclusion list is
+available. Loading a different network clears the displayed diagnostic report;
+load that network's data explicitly. Live routing still uses the existing
+metadata-only policy and must not be interpreted as compliant routing.
 
 To run the visualizer's isolated checks explicitly (not part of `flutter test`):
 

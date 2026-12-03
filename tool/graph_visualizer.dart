@@ -1,17 +1,24 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:roads_map/features/navigation/application/navigation_data/navigation_data_repository.dart';
 import 'package:roads_map/features/navigation/domain/road_edge.dart';
 import 'package:roads_map/features/navigation/domain/road_node.dart';
 import 'package:roads_map/features/navigation/domain/routing/route_result.dart';
 import 'package:roads_map/features/navigation/domain/source_coordinate.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_association_diagnostics.dart';
+import 'package:roads_map/features/navigation/source/main_roads/main_roads_navigation_data_source.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_client.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_loader.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_loader.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_road_graph_result.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_routing.dart';
+import 'package:roads_map/features/navigation/source/main_roads/navigation_layer_catalogue.dart';
+import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_network.dart';
 
 import 'graph_visualizer/visualizer_model.dart';
 
@@ -38,6 +45,9 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
   bool showExcluded = false;
   bool loading = false;
   bool needsFit = false;
+  MainRoadsAssociationReport? diagnostics;
+  int diagnosticIndex = 0;
+  Future<NavigationDataRepository>? repository;
   int generation = 0;
   final transform = TransformationController();
   final dio = Dio();
@@ -53,6 +63,8 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
 
   void setModel(VisualizerModel value) {
     model = value;
+    diagnostics = null;
+    diagnosticIndex = 0;
     start = end = null;
     route = null;
     drawing?.dispose();
@@ -60,6 +72,61 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
     status =
         '${value.graph.nodes.length} nodes, ${value.graph.edges.length} directed edges. Select two nodes.';
     needsFit = true;
+  }
+
+  Future<NavigationDataRepository> navigationRepository() => repository ??=
+          rootBundle.loadString('assets/menu_assets.json').then((text) {
+        final catalogue = NavigationLayerCatalogue.fromMenuAssetsJson(
+          Map<String, dynamic>.from(jsonDecode(text) as Map),
+        );
+        return NavigationDataRepository(
+          source: MainRoadsNavigationDataSource(
+            catalogue: catalogue,
+            loader: MainRoadsNetworkLoader(
+              client: MainRoadsNetworkClient(dio: dio),
+            ),
+          ),
+        );
+      });
+
+  Future<void> loadDiagnostics() async {
+    if (loading) return;
+    final request = ++generation;
+    final selected = network;
+    setState(() {
+      loading = true;
+      diagnostics = null;
+      status = 'Loading complete navigation datasets for Network $selected…';
+    });
+    try {
+      final data = await (await navigationRepository()).load(
+        TandemDriveNetwork(selected),
+      );
+      if (!mounted || request != generation) return;
+      final result = compileLoadResult(data.roads);
+      final report = const MainRoadsAssociationAnalyzer().analyze(
+        data,
+        result.graph,
+      );
+      final live = VisualizerModel(
+        result.graph,
+        result.createRoutingEngine(),
+        synthetic: false,
+      );
+      setState(() {
+        loading = false;
+        setModel(live);
+        diagnostics = report;
+        status =
+            'Network $selected: ${report.features.length} diagnostic source features. Candidates are not routing restrictions.';
+      });
+    } catch (error) {
+      if (!mounted || request != generation) return;
+      setState(() {
+        loading = false;
+        status = 'Diagnostic load failed: $error';
+      });
+    }
   }
 
   Future<void> loadLive() async {
@@ -183,10 +250,14 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
                       for (var n = 1; n <= 10; n++)
                         DropdownMenuItem(value: n, child: Text('Network $n')),
                     ],
-                    onChanged: (value) => setState(() {
-                      network = value!;
-                      refreshFilter();
-                    }),
+                    onChanged: loading
+                        ? null
+                        : (value) => setState(() {
+                              network = value!;
+                              diagnostics = null;
+                              diagnosticIndex = 0;
+                              refreshFilter();
+                            }),
                   ),
                   if (model?.synthetic == true)
                     SwitchListTile(
@@ -218,6 +289,11 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
                     child: const Text('Fit graph to view'),
                   ),
                   Text(status),
+                  OutlinedButton(
+                    onPressed: loading ? null : loadDiagnostics,
+                    child: const Text('Load selected network diagnostics'),
+                  ),
+                  if (diagnostics != null) ..._diagnosticDetails(diagnostics!),
                   if (model != null && (end ?? start) != null)
                     ..._nodeDetails(end ?? start!),
                   const Divider(),
@@ -270,8 +346,8 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
                             child: CustomPaint(
                               key: const ValueKey('graph-canvas'),
                               size: const Size(sceneSize, sceneSize),
-                              painter:
-                                  GraphPainter(d, start, end, route, transform),
+                              painter: GraphPainter(d, start, end, route,
+                                  transform, diagnostics, diagnosticIndex),
                             ),
                           ),
                         );
@@ -281,6 +357,54 @@ class _GraphVisualizerState extends State<GraphVisualizer> {
           ],
         ),
       );
+
+  List<Widget> _diagnosticDetails(MainRoadsAssociationReport report) {
+    final current =
+        report.features.isEmpty ? null : report.features[diagnosticIndex];
+    return [
+      const Divider(),
+      Text('Diagnostic candidates (Network ${report.data.network.number})',
+          style: const TextStyle(fontWeight: FontWeight.bold)),
+      Text(
+          'Total: ${report.features.length}; unverified semantics: ${report.unsupportedSemanticsCount}'),
+      for (final outcome in AssociationOutcome.values)
+        Text('${outcome.name}: ${report.count(outcome)}'),
+      for (final limitation in report.limitations) Text(limitation),
+      if (current != null) ...[
+        Row(children: [
+          TextButton(
+            onPressed: diagnosticIndex > 0
+                ? () => setState(() => diagnosticIndex--)
+                : null,
+            child: const Text('Previous'),
+          ),
+          Text('${diagnosticIndex + 1}/${report.features.length}'),
+          TextButton(
+            onPressed: diagnosticIndex + 1 < report.features.length
+                ? () => setState(() => diagnosticIndex++)
+                : null,
+            child: const Text('Next'),
+          ),
+        ]),
+        Text(
+            '${current.kind.name}: ${current.outcome.name} — ${current.reason}'),
+        Text(
+            'Source: ${current.sourceContract.layerName} (${current.sourceContract.layerId}), retrieved ${current.sourceContract.retrievedAt.toUtc()}'),
+        Text('Feature: ${current.feature}'),
+        for (final edge in current.edges)
+          Text('Candidate edges: ${edge.edgeIds.join(", ")}'
+              '${edge.distanceMetres == null ? " (exact segment)" : " (${edge.distanceMetres!.toStringAsFixed(2)} m)"}'),
+        for (final node in current.nodes) ...[
+          Text(
+              'Candidate node ${node.nodeId}: ${node.distanceMetres.toStringAsFixed(2)} m'),
+          for (final turn in node.turns)
+            Text('Topology: ${turn.$1} → ${turn.$2}'),
+        ],
+      ],
+      const Text(
+          'Cyan: unique point • amber: ambiguous • red: unmatched • magenta: incompatible/provenance failure. Selected candidates are purple.'),
+    ];
+  }
 
   List<Widget> _nodeDetails(RoadNode node) {
     final outgoing = model!.graph.outgoingEdges(node.id);
@@ -425,12 +549,15 @@ class GraphDrawing {
 }
 
 class GraphPainter extends CustomPainter {
-  GraphPainter(this.drawing, this.start, this.end, this.route, this.transform)
+  GraphPainter(this.drawing, this.start, this.end, this.route, this.transform,
+      this.diagnostics, this.diagnosticIndex)
       : super(repaint: transform);
   final GraphDrawing drawing;
   final RoadNode? start, end;
   final RouteResult? route;
   final TransformationController transform;
+  final MainRoadsAssociationReport? diagnostics;
+  final int diagnosticIndex;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -493,6 +620,56 @@ class GraphPainter extends CustomPainter {
         ..close();
       canvas.drawPath(path, Paint()..color = Colors.red);
     }
+    if (diagnostics != null) {
+      for (final feature in diagnostics!.features) {
+        final location = feature.location;
+        if (location == null) continue;
+        final point = drawing.project(location);
+        if (!clip.contains(point)) continue;
+        final color = switch (feature.outcome) {
+          AssociationOutcome.unique => Colors.cyan,
+          AssociationOutcome.ambiguous => Colors.amber,
+          AssociationOutcome.unmatched => Colors.red,
+          AssociationOutcome.incompatible ||
+          AssociationOutcome.provenanceMismatch =>
+            Colors.pink,
+        };
+        canvas.drawCircle(point, 4 / scale, Paint()..color = color);
+      }
+      if (diagnostics!.features.isNotEmpty) {
+        final selected = diagnostics!.features[diagnosticIndex];
+        for (final candidate in selected.edges) {
+          for (final id in candidate.edgeIds) {
+            final edge = drawing.model.graph.edgeById(id);
+            if (edge == null) continue;
+            final path = Path();
+            var first = true;
+            for (final point
+                in drawing.coordinates(edge).map(drawing.project)) {
+              if (first) {
+                path.moveTo(point.dx, point.dy);
+                first = false;
+              } else {
+                path.lineTo(point.dx, point.dy);
+              }
+            }
+            canvas.drawPath(
+                path,
+                Paint()
+                  ..color = Colors.purple
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 3 / scale);
+          }
+        }
+        for (final candidate in selected.nodes) {
+          final node = drawing.model.graph.nodeById(candidate.nodeId);
+          if (node != null) {
+            canvas.drawCircle(drawing.nodePosition(node), 7 / scale,
+                Paint()..color = Colors.purple);
+          }
+        }
+      }
+    }
     if (route != null && route!.geometry.isNotEmpty) {
       final path = Path();
       for (var i = 0; i < route!.geometry.length; i++) {
@@ -523,5 +700,7 @@ class GraphPainter extends CustomPainter {
       old.drawing != drawing ||
       old.start != start ||
       old.end != end ||
-      old.route != route;
+      old.route != route ||
+      old.diagnostics != diagnostics ||
+      old.diagnosticIndex != diagnosticIndex;
 }

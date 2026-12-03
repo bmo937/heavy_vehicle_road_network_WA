@@ -111,6 +111,8 @@ class MainRoadsAssociationAnalyzer {
     final road = data.roads.sourceContract;
     final roadMismatch = !identical(graph.sourceSnapshot, data.roads) ||
         !ExactTopologyRoadGraphCompiler.compiledFrom(graph, data.roads) ||
+        data.roads.expectedFeatureCount != data.roads.retrievedFeatureCount ||
+        data.roads.retrievedFeatureCount != data.roads.segments.length ||
         road.layerId != mainRoadsNetworkLayerId ||
         road.layerName != mainRoadsNetworkLayerName ||
         road.layerId != data.key.roadLayerId ||
@@ -124,6 +126,7 @@ class MainRoadsAssociationAnalyzer {
       final geometry = edge.mainRoadsSource?.geometry;
       if (geometry == null) continue;
       for (var i = 1; i < geometry.length; i++) {
+        if (_pointKey(geometry[i - 1]) == _pointKey(geometry[i])) continue;
         segments
             .putIfAbsent(_segmentKey(geometry[i - 1], geometry[i]), () => {})
             .add(edge.id);
@@ -159,6 +162,11 @@ class MainRoadsAssociationAnalyzer {
           layer.serviceUrl != data.key.serviceUrl ||
           !_matchesKey(contract, data.key) ||
           !_sameCrs(road, contract);
+      if (mismatch) {
+        limitations.add(
+          '${layer.kind.name} source provenance does not match the selected network or road contract.',
+        );
+      }
       final rawFeatures = collection.featureCollection['features'];
       if (collection.featureCollection['type'] != 'FeatureCollection' ||
           rawFeatures is! List ||
@@ -289,6 +297,7 @@ class MainRoadsAssociationAnalyzer {
           final ids = <_RoadSlice, Set<String>>{};
           for (final line in lines) {
             for (var i = 1; i < line.length; i++) {
+              if (_pointKey(line[i - 1]) == _pointKey(line[i])) continue;
               for (final id in segments[_segmentKey(line[i - 1], line[i])] ??
                   <String>{}) {
                 final slice = _slice(graph.edgeById(id)!);
