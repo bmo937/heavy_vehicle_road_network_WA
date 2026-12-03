@@ -8,6 +8,8 @@ metadata, layer metadata, Esri JSON and GeoJSON. DNS resolution of the service
 hostname also failed. The machine-readable result is
 `tool/output/main_roads_schema_summary.json`; no service metadata or feature
 values were observed in this run.
+This initial capture predates the probe's failure-query recording; the current
+probe includes the attempted query parameters even when a request fails.
 
 Reproduce with `dart run tool/main_roads_schema_probe.dart --identity-only`.
 The generated report and JSON record the query parameters and independent

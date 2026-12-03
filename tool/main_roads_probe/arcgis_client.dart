@@ -100,12 +100,12 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
     'note': 'Samples cannot establish identifier stability across revisions.',
   };
 
-  Future<void> capture(
-      String key, Future<Map<String, dynamic>> Function() f) async {
+  Future<void> capture(String key, Future<Map<String, dynamic>> Function() f,
+      {Map<String, dynamic> context = const {}}) async {
     try {
-      evidence[key] = {'status': 'success', ...await f()};
+      evidence[key] = {'status': 'success', ...context, ...await f()};
     } on ProbeException catch (e) {
-      evidence[key] = {'status': 'failed', 'error': e.message};
+      evidence[key] = {'status': 'failed', ...context, 'error': e.message};
     }
   }
 
@@ -127,28 +127,38 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           if (data.containsKey(key)) key: data[key],
       };
 
-  await capture(
-      'serviceMetadata',
-      () async => metadataFields(await _get(dio, id,
-          Uri.parse(baseUrl).replace(queryParameters: {'f': 'json'}))));
-  await capture(
-      'layerMetadata',
-      () async =>
-          metadataFields(await fetchLayerMetadata(dio, id, baseUrl: baseUrl)));
+  await capture('serviceMetadata', () async {
+    final data = await _get(
+        dio, id, Uri.parse(baseUrl).replace(queryParameters: {'f': 'json'}));
+    if (data['layers'] is! List) {
+      throw const ProbeException(
+          id, 'Malformed service metadata: missing layers');
+    }
+    return metadataFields(data);
+  });
+  await capture('layerMetadata', () async {
+    final data = await fetchLayerMetadata(dio, id, baseUrl: baseUrl);
+    if (data['id'] != id ||
+        data['name'] is! String ||
+        data['fields'] is! List) {
+      throw const ProbeException(id, 'Malformed layer 78 metadata');
+    }
+    return metadataFields(data);
+  });
 
   for (final format in ['json', 'geojson']) {
+    final query = {
+      'where': '1=1',
+      'outFields': '*',
+      'returnGeometry': 'true',
+      'orderByFields': 'OBJECTID',
+      'outSR': '4326',
+      'resultOffset': '0',
+      'resultRecordCount': '$sampleSize',
+      'f': format,
+    };
     await capture(format == 'json' ? 'esriJsonSample' : 'geoJsonSample',
         () async {
-      final query = {
-        'where': '1=1',
-        'outFields': '*',
-        'returnGeometry': 'true',
-        'orderByFields': 'OBJECTID',
-        'outSR': '4326',
-        'resultOffset': '0',
-        'resultRecordCount': '$sampleSize',
-        'f': format,
-      };
       final data = await _get(
           dio, id, layerUri(id, path: 'query', query: query, baseUrl: baseUrl));
       final features = data['features'];
@@ -168,6 +178,16 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           throw const ProbeException(
               id, 'Sample feature has no attributes/properties');
         }
+        final geometry = feature['geometry'];
+        if (geometry is! Map ||
+            (format == 'json' && geometry['paths'] is! List) ||
+            (format == 'geojson' &&
+                (!['LineString', 'MultiLineString']
+                        .contains(geometry['type']) ||
+                    geometry['coordinates'] is! List))) {
+          throw const ProbeException(
+              id, 'Sample feature has malformed geometry');
+        }
         rows.add({
           'objectId': attrs['OBJECTID'],
           'globalIdPresent': attrs.containsKey('GlobalID'),
@@ -182,7 +202,7 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           .where((v) => v.trim().isNotEmpty)
           .toList();
       return {
-        'query': query,
+        'responseMetadata': metadataFields(data),
         'sampledFeatureCount': rows.length,
         'exceededTransferLimit': data['exceededTransferLimit'],
         'missingGlobalIdCount':
@@ -195,7 +215,7 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
         'duplicateValidGlobalIdCount': valid.length - valid.toSet().length,
         'rows': rows,
       };
-    });
+    }, context: {'query': query});
   }
   evidence['allRequestsSuccessful'] = [
     'serviceMetadata',

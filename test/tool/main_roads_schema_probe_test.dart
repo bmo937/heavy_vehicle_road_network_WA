@@ -59,10 +59,13 @@ void main() {
     test('separates declarations and representation samples', () async {
       final a = _Adapter((o) {
         if (o.uri.path.endsWith('/MapServer')) {
-          return _body({'supportedQueryFormats': 'JSON, geoJSON'});
+          return _body(
+              {'supportedQueryFormats': 'JSON, geoJSON', 'layers': []});
         }
         if (!o.uri.path.endsWith('/query')) {
           return _body({
+            'id': 78,
+            'name': 'roads',
             'objectIdField': 'OBJECTID',
             'globalIdField': '',
             'fields': [
@@ -80,15 +83,20 @@ void main() {
         ];
         return _body({
           if (geo) 'type': 'FeatureCollection',
+          if (!geo) 'objectIdFieldName': 'OBJECTID',
           'features': [
             for (final row in attrs)
               geo
                   ? {
                       'type': 'Feature',
                       'id': row['OBJECTID'],
-                      'properties': row
+                      'properties': row,
+                      'geometry': {'type': 'LineString', 'coordinates': []}
                     }
-                  : {'attributes': row}
+                  : {
+                      'attributes': row,
+                      'geometry': {'paths': []}
+                    }
           ],
           'exceededTransferLimit': true,
         });
@@ -99,6 +107,10 @@ void main() {
       expect((result['serviceMetadata'] as Map)['supportedQueryFormats'],
           'JSON, geoJSON');
       expect((result['layerMetadata'] as Map)['globalIdField'], '');
+      expect(
+          ((result['esriJsonSample'] as Map)['responseMetadata']
+              as Map)['objectIdFieldName'],
+          'OBJECTID');
       for (final key in ['esriJsonSample', 'geoJsonSample']) {
         final sample = result[key] as Map;
         expect(sample['sampledFeatureCount'], 5);
@@ -133,6 +145,9 @@ void main() {
       expect(result['allRequestsSuccessful'], isFalse);
       expect((result['geoJsonSample'] as Map)['error'],
           contains('format unsupported'));
+      expect(
+          ((result['geoJsonSample'] as Map)['query'] as Map)['f'], 'geojson');
+      expect((result['layerMetadata'] as Map)['status'], 'failed');
       expect((result['esriJsonSample'] as Map)['error'],
           contains('no attributes'));
       final summary = buildSummary(
@@ -141,6 +156,32 @@ void main() {
       summary['layer78IdentityEvidence'] = result;
       expect(renderReport(summary), contains('Identity-only run: INCOMPLETE'));
       expect(renderReport(summary), contains('format unsupported'));
+    });
+
+    test('rejects malformed metadata and missing sampled geometry', () async {
+      final a = _Adapter((o) => o.uri.path.endsWith('/query')
+          ? _body({
+              if (o.uri.queryParameters['f'] == 'geojson')
+                'type': 'FeatureCollection',
+              'features': [
+                o.uri.queryParameters['f'] == 'geojson'
+                    ? {
+                        'properties': {'OBJECTID': 1}
+                      }
+                    : {
+                        'attributes': {'OBJECTID': 1}
+                      }
+              ]
+            })
+          : _body({}));
+      final result = await fetchLayer78IdentityEvidence(_dio(a));
+      for (final key in ['serviceMetadata', 'layerMetadata']) {
+        expect((result[key] as Map)['status'], 'failed');
+      }
+      for (final key in ['esriJsonSample', 'geoJsonSample']) {
+        expect((result[key] as Map)['error'], contains('malformed geometry'));
+      }
+      expect(result['allRequestsSuccessful'], isFalse);
     });
   });
 
