@@ -127,23 +127,30 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           if (data.containsKey(key)) key: data[key],
       };
 
+  final serviceUri = Uri.parse(baseUrl).replace(queryParameters: {'f': 'json'});
+  final layerMetadataUri = layerUri(id, query: {'f': 'json'}, baseUrl: baseUrl);
   await capture('serviceMetadata', () async {
-    final data = await _get(
-        dio, id, Uri.parse(baseUrl).replace(queryParameters: {'f': 'json'}));
+    final data = await _get(dio, id, serviceUri);
     if (data['layers'] is! List) {
       throw const ProbeException(
           id, 'Malformed service metadata: missing layers');
     }
-    return metadataFields(data);
+    return {...metadataFields(data), 'response': data};
+  }, context: {
+    'requestUri': serviceUri.toString(),
+    'query': {'f': 'json'}
   });
   await capture('layerMetadata', () async {
-    final data = await fetchLayerMetadata(dio, id, baseUrl: baseUrl);
+    final data = await _get(dio, id, layerMetadataUri);
     if (data['id'] != id ||
         data['name'] is! String ||
         data['fields'] is! List) {
       throw const ProbeException(id, 'Malformed layer 78 metadata');
     }
-    return metadataFields(data);
+    return {...metadataFields(data), 'response': data};
+  }, context: {
+    'requestUri': layerMetadataUri.toString(),
+    'query': {'f': 'json'}
   });
 
   for (final format in ['json', 'geojson']) {
@@ -157,10 +164,10 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
       'resultRecordCount': '$sampleSize',
       'f': format,
     };
+    final uri = layerUri(id, path: 'query', query: query, baseUrl: baseUrl);
     await capture(format == 'json' ? 'esriJsonSample' : 'geoJsonSample',
         () async {
-      final data = await _get(
-          dio, id, layerUri(id, path: 'query', query: query, baseUrl: baseUrl));
+      final data = await _get(dio, id, uri);
       final features = data['features'];
       if (features is! List ||
           (format == 'geojson' && data['type'] != 'FeatureCollection') ||
@@ -175,9 +182,10 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
         final attrs = feature is Map
             ? feature[format == 'json' ? 'attributes' : 'properties']
             : null;
-        if (attrs is! Map) {
-          throw const ProbeException(
-              id, 'Sample feature has no attributes/properties');
+        if (attrs is! Map ||
+            (format == 'geojson' && feature['type'] != 'Feature')) {
+          throw const ProbeException(id,
+              'Sample feature has no attributes/properties or is not a GeoJSON Feature');
         }
         final geometry = feature['geometry'];
         if (geometry is! Map ||
@@ -193,6 +201,7 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           'objectId': attrs['OBJECTID'],
           'globalIdPresent': attrs.containsKey('GlobalID'),
           'globalId': attrs['GlobalID'],
+          'observedAttributes': Map<String, dynamic>.from(attrs),
           if (format == 'geojson' && feature.containsKey('id'))
             'geoJsonFeatureId': feature['id'],
         });
@@ -204,7 +213,10 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
           .where((v) => v.isNotEmpty)
           .toList();
       return {
-        'responseMetadata': metadataFields(data),
+        'responseMetadata': {
+          for (final entry in data.entries)
+            if (entry.key != 'features') entry.key: entry.value,
+        },
         'sampledFeatureCount': rows.length,
         'exceededTransferLimit': data['exceededTransferLimit'],
         'missingGlobalIdCount':
@@ -217,7 +229,48 @@ Future<Map<String, dynamic>> fetchLayer78IdentityEvidence(
         'duplicateValidGlobalIdCount': valid.length - valid.toSet().length,
         'rows': rows,
       };
-    }, context: {'query': query});
+    }, context: {'requestUri': uri.toString(), 'query': query});
+  }
+  final esri = evidence['esriJsonSample'] as Map;
+  final geo = evidence['geoJsonSample'] as Map;
+  if (esri['status'] == 'success' && geo['status'] == 'success') {
+    final esriRows = (esri['rows'] as List).cast<Map<String, dynamic>>();
+    final geoRows = (geo['rows'] as List).cast<Map<String, dynamic>>();
+    Map<int, List<Map<String, dynamic>>> byObjectId(
+        List<Map<String, dynamic>> rows) {
+      final result = <int, List<Map<String, dynamic>>>{};
+      for (final row in rows) {
+        final objectId = row['objectId'];
+        if (objectId is int) {
+          result.putIfAbsent(objectId, () => []).add(row);
+        }
+      }
+      return result;
+    }
+
+    final esriById = byObjectId(esriRows);
+    final geoById = byObjectId(geoRows);
+    final ids = {...esriById.keys, ...geoById.keys}.toList()..sort();
+    evidence['representationComparison'] = {
+      'matchingBasis': 'Exact integer OBJECTID within these bounded samples '
+          'only; not stable identity or proof of the same source revision.',
+      'rowsWithNonIntegerObjectId': {
+        'esriJson': esriRows.length -
+            esriById.values.fold<int>(0, (n, rows) => n + rows.length),
+        'geoJson': geoRows.length -
+            geoById.values.fold<int>(0, (n, rows) => n + rows.length),
+      },
+      'objectIds': [
+        for (final objectId in ids)
+          {
+            'objectId': objectId,
+            'esriJsonRows': esriById[objectId] ?? [],
+            'geoJsonRows': geoById[objectId] ?? [],
+            'unambiguousMatch': esriById[objectId]?.length == 1 &&
+                geoById[objectId]?.length == 1,
+          }
+      ],
+    };
   }
   evidence['allRequestsSuccessful'] = [
     'serviceMetadata',

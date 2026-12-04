@@ -123,13 +123,26 @@ complete-snapshot retrieval; production uses stricter checks.
 For the identity investigation alone, use `--identity-only` (also exits 2 if
 any identity request fails). It records service and layer metadata separately
 from bounded, ordered layer-78 Esri JSON and GeoJSON geometry-query samples.
-Each sample records the exact parameters, identity values, missing/invalid and
-duplicate counts, and transfer-limit flag. It is not a complete snapshot:
-uniqueness in a sample, matching OBJECTIDs, or a field name alone does not prove
-stable provenance. Compare the same OBJECTIDs across representations and
-repeat across authoritative source revisions before considering any production
-contract change. The full probe includes the same identity section; failures
-remain visible in the report and cause a nonzero exit.
+Each request records its exact URI and parameters even on failure. Complete
+metadata responses preserve declarations and field definitions; samples preserve
+raw attributes, response metadata, missing/invalid counts, and duplicate counts
+after trimming non-empty string GlobalIDs as the production parser does.
+The comparison groups only exact integer OBJECTIDs and identifies ambiguous or
+unmatched observations without assuming that representations or revisions are
+equivalent. It is not a complete snapshot: sample uniqueness, matching
+OBJECTIDs, or a field name alone does not prove stable provenance. Repeat across
+authoritative source revisions before considering any production contract
+change. The full probe includes the same identity section; failures remain
+visible in the report and cause a nonzero exit.
+
+In GitHub Actions, manually run **Main Roads schema probe** on the desired ref,
+selecting `identity-only` (the default) or `full`. Download the
+`main-roads-schema-investigation` artifact from that run, including failed
+runs. Outputs are written to a fresh runner-temporary directory, so an early
+failure cannot publish checked-in stale evidence. A successful identity-only
+run means the four bounded requests succeeded, not that stable identity or
+full-dataset uniqueness was established. The workflow does not modify the
+service or publish a generated branch.
 
 On 2026-12-03 this sandbox could not resolve the service hostname. No metadata
 or representation comparison was captured here; run the probe from a network
