@@ -144,12 +144,20 @@ run means the four bounded requests succeeded, not that stable identity or
 full-dataset uniqueness was established. The workflow does not modify the
 service or publish a generated branch.
 
-On 2026-12-03 this sandbox could not resolve the service hostname. No metadata
-or representation comparison was captured here; run the probe from a network
-with access (the manually dispatched schema workflow uploads its output).
-The prior observation of a GeoJSON response without `GlobalID` remains
-insufficient to establish whether another representation supplies a stable
-identifier. Production continues to require `GlobalID` and fails closed.
+The [live report](../docs/main_roads_schema_identity_live_2026-12-03.md) and
+[JSON](output/main_roads_schema_identity_live_2026-12-03.json) preserve the
+successful [PR #53 identity-only run](https://github.com/bmo937/heavy_vehicle_road_network_WA/actions/runs/47230835536)
+unchanged. They record generation at 2026-12-03 23:49:59 UTC, the source
+service, exact request URIs and parameters, and bounded observations—not a
+full-layer or revision-stability test. See the root README for the separate
+identity decision; production still requires `GlobalID` and fails closed.
+
+The default-path [sandbox report](../docs/main_roads_schema_investigation.md)
+and [JSON](output/main_roads_schema_summary.json) preserve a different,
+failed 2026-12-03 run in which the hostname could not be resolved. They are
+not the successful live evidence. Use explicit `--output-report` and
+`--output-json` paths to avoid overwriting these historical captures when
+rerunning the probe; a new live run observes a potentially different revision.
 
 ## Tests (no network)
 

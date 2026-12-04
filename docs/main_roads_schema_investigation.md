@@ -1,5 +1,10 @@
 # Main Roads layer 78 identity investigation
 
+This is the earlier failed sandbox observation, not the successful
+[live report](main_roads_schema_identity_live_2026-12-03.md) and
+[JSON](../tool/output/main_roads_schema_identity_live_2026-12-03.json).
+See the root README for the identity decision based on the live evidence.
+
 ## Observation
 
 On 2026-12-03, the schema probe's `--identity-only` run could not connect to
@@ -13,7 +18,8 @@ again failed with `connectionError` and no HTTP status. The accompanying JSON
 records the exact attempted URI and parameters for every request. It is
 INCOMPLETE, not authoritative metadata or a representation sample.
 
-Reproduce with `dart run tool/main_roads_schema_probe.dart --identity-only`.
+Repeat with `dart run tool/main_roads_schema_probe.dart --identity-only
+--output-report=/tmp/main_roads_report.md --output-json=/tmp/main_roads_summary.json`.
 The generated report and JSON record the query parameters and independent
 request outcomes. For a full schema investigation omit `--identity-only`.
 In Actions, manually dispatch **Main Roads schema probe**, select the desired

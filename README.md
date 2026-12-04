@@ -188,12 +188,16 @@ per-operation validation; no replacement identity is inferred.
 
 #### Layer 78 identity decision
 
-The [PR #53 identity-only probe run](https://github.com/bmo937/heavy_vehicle_road_network_WA/actions/runs/47230835536)
-captured service and layer metadata and bounded samples on 2026-12-03. Its
-`main-roads-schema-investigation` artifact contains the exact requests and
-responses; the checked-in investigation report describes a separate, failed
-sandbox run. The successful run is not a full-layer or revision-stability test.
-The layer metadata declared:
+The preserved [live report](docs/main_roads_schema_identity_live_2026-12-03.md)
+and [JSON](tool/output/main_roads_schema_identity_live_2026-12-03.json)
+contain the exact requests and captured responses from the successful
+2026-12-03 identity-only investigation. The
+[PR #53 Actions run](https://github.com/bmo937/heavy_vehicle_road_network_WA/actions/runs/47230835536)
+is supplementary provenance. The separate
+[sandbox report](docs/main_roads_schema_investigation.md) and
+[JSON](tool/output/main_roads_schema_summary.json) record an earlier failed
+run, not the live capture. The successful run is not a full-layer or
+revision-stability test. Its layer metadata declared:
 
 - Layer 78 is a polyline feature layer, with `Query,Map,Data`, a maximum
   record count of 2000, and pagination and ordering support. The service and
