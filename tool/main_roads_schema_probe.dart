@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import 'main_roads_probe/arcgis_client.dart';
+import 'main_roads_probe/coherence.dart';
 import 'main_roads_probe/report.dart';
 import 'main_roads_probe/summary.dart';
 
@@ -14,6 +15,7 @@ Future<void> main(List<String> args) async {
   var jsonPath = 'tool/output/main_roads_schema_summary.json';
   var sampleLimit = 3;
   var identityOnly = false;
+  var coherenceOnly = false;
   for (final a in args) {
     if (a.startsWith('--output-report=')) {
       reportPath = a.substring('--output-report='.length);
@@ -27,6 +29,8 @@ Future<void> main(List<String> args) async {
       }
     } else if (a == '--identity-only') {
       identityOnly = true;
+    } else if (a == '--coherence-only') {
+      coherenceOnly = true;
     } else {
       stderr.writeln('Unknown argument: $a');
       exit(64);
@@ -42,7 +46,7 @@ Future<void> main(List<String> args) async {
   final dio = buildProbeDio();
   final layers = <int, LayerData>{};
   final failures = <int, String>{};
-  for (final id in identityOnly ? <int>[] : ids) {
+  for (final id in identityOnly || coherenceOnly ? <int>[] : ids) {
     stdout.writeln('Fetching layer $id ...');
     try {
       final d = await fetchAllAttributes(dio, id);
@@ -64,10 +68,18 @@ Future<void> main(List<String> args) async {
     sampleLimit: sampleLimit,
     generatedAt: DateTime.now().toUtc().toIso8601String(),
   );
-  final identityEvidence = await fetchLayer78IdentityEvidence(dio);
-  summary['layer78IdentityEvidence'] = identityEvidence;
+  final identityEvidence =
+      coherenceOnly ? null : await fetchLayer78IdentityEvidence(dio);
+  if (identityEvidence != null) {
+    summary['layer78IdentityEvidence'] = identityEvidence;
+  }
   summary['identityOnly'] = identityOnly;
-  if (identityOnly) {
+  summary['coherenceOnly'] = coherenceOnly;
+  if (coherenceOnly) {
+    summary['layer78CoherenceEvidence'] =
+        await fetchLayer78CoherenceEvidence(dio);
+  }
+  if (identityOnly || coherenceOnly) {
     summary['allLayersCompleteAndSuccessful'] = false;
   }
   File(jsonPath)
@@ -79,8 +91,14 @@ Future<void> main(List<String> args) async {
     ..writeAsStringSync(renderReport(summary));
   stdout.writeln('Wrote $reportPath and $jsonPath');
 
-  if ((!identityOnly && summary['allLayersCompleteAndSuccessful'] != true) ||
-      identityEvidence['allRequestsSuccessful'] != true) {
+  final coherence = summary['layer78CoherenceEvidence'] as Map?;
+  if ((!identityOnly &&
+          !coherenceOnly &&
+          summary['allLayersCompleteAndSuccessful'] != true) ||
+      (identityEvidence != null &&
+          identityEvidence['allRequestsSuccessful'] != true) ||
+      (coherenceOnly &&
+          coherence?['decision'] == 'unsupported or inconclusive')) {
     stderr.writeln(
         'Run INCOMPLETE: see layer and identity failures in the report.');
     exit(2);

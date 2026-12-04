@@ -1,0 +1,172 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../tool/main_roads_probe/coherence.dart';
+import '../../tool/main_roads_probe/report.dart';
+import '../../tool/main_roads_probe/summary.dart';
+
+class FixtureAdapter implements HttpClientAdapter {
+  FixtureAdapter({
+    this.pagination = true,
+    this.changedMetadata = false,
+    this.changedRepeat = false,
+    this.contradictoryTransfer = false,
+    this.historic = false,
+  });
+
+  final Object? pagination;
+  final bool changedMetadata;
+  final bool changedRepeat;
+  final bool contradictoryTransfer;
+  final bool historic;
+  int metadataCalls = 0;
+  int pageZeroCalls = 0;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? data,
+      Future<void>? cancel) async {
+    final uri = options.uri;
+    Object body;
+    if (uri.path.endsWith('/MapServer')) {
+      body = {'currentVersion': 11.1};
+    } else if (!uri.path.endsWith('/query')) {
+      metadataCalls++;
+      body = {
+        'id': 78,
+        'capabilities': 'Query,Map,Data',
+        'editingInfo': {
+          'lastEditDate': changedMetadata && metadataCalls > 1 ? 2 : 1
+        },
+        'advancedQueryCapabilities': {
+          if (pagination != null) 'supportsPagination': pagination,
+          'supportsOrderBy': true,
+          'supportsQueryWithHistoricMoment': historic,
+        },
+      };
+    } else if (uri.queryParameters['returnCountOnly'] == 'true') {
+      body = {'count': 3};
+    } else if (uri.queryParameters['returnIdsOnly'] == 'true') {
+      body = {
+        'objectIds': [3, 1, 2]
+      };
+    } else {
+      final offset = int.parse(uri.queryParameters['resultOffset']!);
+      if (offset == 0) pageZeroCalls++;
+      final ids = offset == 0 ? [1, 2] : [3];
+      body = {
+        'features': [
+          for (final id in ids)
+            {
+              'attributes': {
+                'OBJECTID': id,
+                'name': changedRepeat && pageZeroCalls > 1 ? 'changed' : 'same'
+              },
+              'geometry': {'paths': []}
+            }
+        ],
+        'exceededTransferLimit': contradictoryTransfer ? false : offset == 0,
+      };
+    }
+    return ResponseBody.fromString(jsonEncode(body), 200, headers: {
+      Headers.contentTypeHeader: ['application/json'],
+      'etag': ['"observed"'],
+      'last-modified': ['Wed, 01 Jan 2020 00:00:00 GMT'],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Dio fixtureDio(FixtureAdapter adapter) =>
+    Dio(BaseOptions(responseType: ResponseType.plain))
+      ..httpClientAdapter = adapter;
+
+void main() {
+  test('records missing, malformed, and present capability declarations', () {
+    final declarations = coherenceDeclarations({
+      'advancedQueryCapabilities': {
+        'supportsPagination': 'yes',
+        'supportsOrderBy': true,
+      },
+    });
+    expect(declarations['editingInfo'], {'status': 'absent'});
+    expect(declarations['advancedQueryCapabilities.supportsPagination'],
+        {'status': 'present', 'value': 'yes'});
+    expect(declarations['advancedQueryCapabilities.supportsOrderBy'],
+        {'status': 'present', 'value': true});
+    expect(coherenceDeclarations(null)['currentVersion'],
+        {'status': 'unavailable'});
+  });
+
+  test('preserves requests and labels repeatability as observational',
+      () async {
+    final result = await fetchLayer78CoherenceEvidence(
+        fixtureDio(FixtureAdapter()),
+        pageSize: 2);
+    expect(result['objectIdCountConsistency'], 'observed');
+    expect(result['boundedPageConsistency'], 'observed');
+    expect(result['immediateRepeatability'], 'observed');
+    expect(result['sourceRevisionPinning'], 'not established');
+    expect(result['immutableSnapshotCoherence'], 'not established');
+    expect(result['decision'], contains('observational'));
+    final requests = result['requests'] as Map;
+    final page = requests['page0'] as Map;
+    expect(
+        Uri.parse(page['requestUri'] as String).queryParameters, page['query']);
+    expect((page['headers'] as Map)['etag'], '"observed"');
+    expect(page['statusCode'], 200);
+    expect(page['startedAtUtc'], isNotNull);
+    expect(page['finishedAtUtc'], isNotNull);
+    expect((page['response'] as Map)['features'], hasLength(2));
+    final summary = buildSummary(
+        layers: {}, failures: {}, sampleLimit: 0, generatedAt: 'test');
+    summary['coherenceOnly'] = true;
+    summary['layer78CoherenceEvidence'] = result;
+    expect(renderReport(summary),
+        contains('not proof of an immutable source snapshot'));
+    expect(renderReport(summary), contains('observational repeatability'));
+  });
+
+  test('missing or malformed capability prevents page requests', () async {
+    for (final capability in [null, 'true', false]) {
+      final result = await fetchLayer78CoherenceEvidence(
+          fixtureDio(FixtureAdapter(pagination: capability)),
+          pageSize: 2);
+      expect((result['requests'] as Map).containsKey('page0'), isFalse);
+      expect(result['decision'], 'unsupported or inconclusive');
+    }
+  });
+
+  test('detects changed repeats, metadata and transfer contradictions',
+      () async {
+    for (final adapter in [
+      FixtureAdapter(changedRepeat: true),
+      FixtureAdapter(changedMetadata: true),
+      FixtureAdapter(contradictoryTransfer: true),
+    ]) {
+      final result =
+          await fetchLayer78CoherenceEvidence(fixtureDio(adapter), pageSize: 2);
+      expect(result['decision'], 'unsupported or inconclusive');
+    }
+    final changed = await fetchLayer78CoherenceEvidence(
+        fixtureDio(FixtureAdapter(changedMetadata: true)),
+        pageSize: 2);
+    expect(changed['metadataComparison'], 'changed');
+  });
+
+  test('historic query uses the source edit date without claiming a token',
+      () async {
+    final result = await fetchLayer78CoherenceEvidence(
+        fixtureDio(FixtureAdapter(historic: true)),
+        pageSize: 2);
+    final requests = result['requests'] as Map;
+    for (final key in ['historicCount', 'historicIds', 'historicPage0']) {
+      expect((requests[key] as Map)['query']['historicMoment'], '1');
+    }
+    expect(result['sourceRevisionPinning'], 'not established');
+  });
+}

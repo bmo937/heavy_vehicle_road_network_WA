@@ -7,9 +7,10 @@ on:
         description: Investigation mode
         type: choice
         options:
+          - coherence-only
           - identity-only
           - full
-        default: identity-only
+        default: coherence-only
         required: true
 
 permissions:
@@ -21,6 +22,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Prepare fresh failure outputs
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/main-roads-schema-investigation
+        run: |
+          set -euo pipefail
+          rm -rf "$OUTPUT_DIR"
+          mkdir -p "$OUTPUT_DIR/docs" "$OUTPUT_DIR/tool/output"
+          printf '# Main Roads schema probe\n\n**INCOMPLETE: probe did not produce output.**\n' > "$OUTPUT_DIR/docs/main_roads_schema_investigation.md"
+          printf '{"status":"INCOMPLETE","error":"probe did not produce output"}\n' > "$OUTPUT_DIR/tool/output/main_roads_schema_summary.json"
+
       - name: Check out repository
         uses: actions/checkout@v5
 
@@ -39,8 +50,8 @@ jobs:
           OUTPUT_DIR: ${{ runner.temp }}/main-roads-schema-investigation
         run: |
           set -euo pipefail
-          rm -rf "$OUTPUT_DIR"
           case "$PROBE_MODE" in
+            coherence-only) mode_arg="--coherence-only" ;;
             identity-only) mode_arg="--identity-only" ;;
             full) mode_arg="" ;;
             *) echo "Unsupported investigation mode" >&2; exit 64 ;;

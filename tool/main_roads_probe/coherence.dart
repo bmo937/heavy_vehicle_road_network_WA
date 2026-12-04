@@ -1,0 +1,321 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import 'arcgis_client.dart';
+
+const _declarationPaths = <String>[
+  'currentVersion',
+  'capabilities',
+  'supportedQueryFormats',
+  'editingInfo',
+  'editingInfo.lastEditDate',
+  'hasVersionedData',
+  'isDataVersioned',
+  'isDataArchived',
+  'supportsHistoricMoment',
+  'advancedQueryCapabilities.supportsQueryWithHistoricMoment',
+  'advancedQueryCapabilities.supportsQueryWithResultType',
+  'advancedQueryCapabilities.supportsPagination',
+  'advancedQueryCapabilities.supportsOrderBy',
+  'advancedQueryCapabilities.supportsStatistics',
+  'supportsQueryWithHistoricMoment',
+  'supportsQueryWithResultType',
+  'supportsPagination',
+  'supportsOrderBy',
+  'supportsStatistics',
+  'syncEnabled',
+  'syncCapabilities',
+  'extractChangesCapabilities',
+  'supportsDisconnectedEditing',
+  'singleFusedMapCache',
+  'tileInfo',
+  'isDataReplicaTracked',
+  'dataSource',
+  'objectIdField',
+  'objectIdFieldName',
+  'uniqueIdField',
+  'indexes',
+];
+
+/// Explicitly distinguishes missing declarations from false or malformed ones.
+Map<String, dynamic> coherenceDeclarations(Map<String, dynamic>? response) {
+  final result = <String, dynamic>{};
+  for (final path in _declarationPaths) {
+    dynamic value = response;
+    var present = response != null;
+    for (final part in path.split('.')) {
+      if (value is! Map || !value.containsKey(part)) {
+        present = false;
+        break;
+      }
+      value = value[part];
+    }
+    result[path] = present
+        ? {'status': 'present', 'value': value}
+        : {'status': response == null ? 'unavailable' : 'absent'};
+  }
+  return result;
+}
+
+bool _declaresTrue(Map<String, dynamic>? metadata, String name) {
+  final advanced = metadata?['advancedQueryCapabilities'];
+  final values = [
+    if (advanced is Map && advanced.containsKey(name)) advanced[name],
+    if (metadata?.containsKey(name) == true) metadata?[name],
+  ];
+  return values.isNotEmpty && values.every((v) => v == true);
+}
+
+/// Compares JSON values without treating object-key ordering as a change.
+String _canonical(Object? value) {
+  Object? normalize(Object? v) {
+    if (v is Map) {
+      final keys = v.keys.map((e) => e.toString()).toList()..sort();
+      return {for (final k in keys) k: normalize(v[k])};
+    }
+    if (v is List) return v.map(normalize).toList();
+    return v;
+  }
+
+  return jsonEncode(normalize(value));
+}
+
+/// All operations are read-only and bounded except the authoritative ID set.
+Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
+  Dio dio, {
+  String baseUrl = investigationBaseUrl,
+  int pageSize = 10,
+}) async {
+  if (pageSize <= 0 || pageSize > 100) {
+    throw ArgumentError.value(pageSize, 'pageSize');
+  }
+  final requests = <String, dynamic>{};
+  final serviceUri = Uri.parse(baseUrl).replace(queryParameters: {'f': 'json'});
+  final metadataUri = layerUri(78, query: {'f': 'json'}, baseUrl: baseUrl);
+
+  Future<Map<String, dynamic>?> capture(String name, Uri uri) async {
+    final evidence = <String, dynamic>{
+      'requestUri': uri.toString(),
+      'query': uri.queryParameters,
+      'startedAtUtc': DateTime.now().toUtc().toIso8601String(),
+    };
+    requests[name] = evidence;
+    try {
+      final response = await dio.getUri<dynamic>(
+        uri,
+        options: Options(validateStatus: (_) => true),
+      );
+      evidence['statusCode'] = response.statusCode;
+      evidence['headers'] = {
+        for (final key in [
+          'date',
+          'etag',
+          'last-modified',
+          'cache-control',
+          'expires',
+          'age',
+          'vary',
+        ])
+          key: response.headers.value(key),
+      };
+      final raw = response.data;
+      dynamic decoded;
+      try {
+        decoded = raw is String ? jsonDecode(raw) : raw;
+      } on FormatException catch (e) {
+        evidence['status'] = 'failed';
+        evidence['error'] = 'Malformed JSON: ${e.message}';
+        return null;
+      }
+      evidence['response'] = decoded;
+      if (response.statusCode != 200 ||
+          decoded is! Map ||
+          decoded['error'] != null) {
+        evidence['status'] = 'failed';
+        evidence['error'] = 'HTTP error, ArcGIS error, or non-object response';
+        return null;
+      }
+      evidence['status'] = 'success';
+      return Map<String, dynamic>.from(decoded);
+    } on DioException catch (e) {
+      evidence['status'] = 'failed';
+      evidence['statusCode'] = e.response?.statusCode;
+      evidence['error'] = 'Request failed: ${e.type.name}';
+      return null;
+    } finally {
+      evidence['finishedAtUtc'] = DateTime.now().toUtc().toIso8601String();
+    }
+  }
+
+  Uri query(Map<String, String> parameters) => layerUri(78,
+      path: 'query',
+      baseUrl: baseUrl,
+      query: {'where': '1=1', ...parameters, 'f': 'json'});
+
+  final serviceBefore = await capture('serviceBefore', serviceUri);
+  final layerBefore = await capture('layerBefore', metadataUri);
+  final capabilities = layerBefore?['capabilities'];
+  final canQuery = capabilities is String &&
+      capabilities.split(',').any((v) => v.trim().toLowerCase() == 'query');
+  final canPage = canQuery &&
+      _declaresTrue(layerBefore, 'supportsPagination') &&
+      _declaresTrue(layerBefore, 'supportsOrderBy');
+  Map<String, dynamic>? count;
+  Map<String, dynamic>? idsBefore;
+  Map<String, dynamic>? idsAfter;
+  Map<String, dynamic>? page;
+  Map<String, dynamic>? repeat;
+  Map<String, dynamic>? secondPage;
+  if (canQuery) {
+    count = await capture('count', query({'returnCountOnly': 'true'}));
+    idsBefore = await capture('idsBefore', query({'returnIdsOnly': 'true'}));
+    if (canPage) {
+      Map<String, String> pageParameters(int offset) => {
+            'outFields': '*',
+            'returnGeometry': 'true',
+            'orderByFields': 'OBJECTID',
+            'resultOffset': '$offset',
+            'resultRecordCount': '$pageSize',
+          };
+      page = await capture('page0', query(pageParameters(0)));
+      secondPage = await capture('page1', query(pageParameters(pageSize)));
+      repeat = await capture('page0Repeat', query(pageParameters(0)));
+    }
+    idsAfter = await capture('idsAfter', query({'returnIdsOnly': 'true'}));
+  }
+
+  // An advertised historic-moment query is exercised only with a source
+  // lastEditDate. This is a query parameter, not a source-issued snapshot token.
+  final editingInfo = layerBefore?['editingInfo'];
+  final lastEdit = editingInfo is Map ? editingInfo['lastEditDate'] : null;
+  if (canQuery &&
+      _declaresTrue(layerBefore, 'supportsQueryWithHistoricMoment') &&
+      lastEdit is int &&
+      lastEdit >= 0) {
+    await capture(
+        'historicCount',
+        query({
+          'returnCountOnly': 'true',
+          'historicMoment': '$lastEdit',
+        }));
+    await capture(
+        'historicIds',
+        query({
+          'returnIdsOnly': 'true',
+          'historicMoment': '$lastEdit',
+        }));
+    if (canPage) {
+      await capture(
+          'historicPage0',
+          query({
+            'outFields': '*',
+            'returnGeometry': 'true',
+            'orderByFields': 'OBJECTID',
+            'resultOffset': '0',
+            'resultRecordCount': '$pageSize',
+            'historicMoment': '$lastEdit',
+          }));
+    }
+  }
+  final serviceAfter = await capture('serviceAfter', serviceUri);
+  final layerAfter = await capture('layerAfter', metadataUri);
+
+  List<int>? validIds(Map<String, dynamic>? data) {
+    final raw = data?['objectIds'];
+    if (raw is! List ||
+        raw.any((v) => v is! int || v < 0) ||
+        data?['exceededTransferLimit'] == true ||
+        (data?.containsKey('exceededTransferLimit') == true &&
+            data?['exceededTransferLimit'] is! bool)) {
+      return null;
+    }
+    final values = raw.cast<int>().toList()..sort();
+    return values.toSet().length == values.length ? values : null;
+  }
+
+  final beforeIds = validIds(idsBefore);
+  final afterIds = validIds(idsAfter);
+  final expectedCount = count?['count'];
+  final countValid = expectedCount is int &&
+      expectedCount >= 0 &&
+      (count?.containsKey('exceededTransferLimit') != true ||
+          count?['exceededTransferLimit'] == false);
+  final idsConsistent = countValid &&
+      beforeIds != null &&
+      afterIds != null &&
+      beforeIds.length == expectedCount &&
+      _canonical(beforeIds) == _canonical(afterIds);
+
+  bool validPage(Map<String, dynamic>? data, int offset) {
+    final features = data?['features'];
+    if (!idsConsistent ||
+        features is! List ||
+        features.length > pageSize ||
+        (data?.containsKey('exceededTransferLimit') == true &&
+            data?['exceededTransferLimit'] is! bool)) {
+      return false;
+    }
+    final end = (offset + pageSize).clamp(0, beforeIds.length);
+    final expected =
+        offset >= beforeIds.length ? <int>[] : beforeIds.sublist(offset, end);
+    final actual = <int>[];
+    for (final feature in features) {
+      final attrs = feature is Map ? feature['attributes'] : null;
+      final id = attrs is Map ? attrs['OBJECTID'] : null;
+      if (id is! int) return false;
+      actual.add(id);
+    }
+    if (_canonical(actual) != _canonical(expected)) return false;
+    final more = end < beforeIds.length;
+    if (data?['exceededTransferLimit'] == true && !more) return false;
+    if (data?['exceededTransferLimit'] == false && more) return false;
+    return true;
+  }
+
+  final pagesValid = validPage(page, 0) &&
+      validPage(secondPage, pageSize) &&
+      validPage(repeat, 0);
+  final repeated = pagesValid && _canonical(page) == _canonical(repeat);
+  final metadataAvailable = serviceBefore != null &&
+      serviceAfter != null &&
+      layerBefore != null &&
+      layerAfter != null;
+  final metadataSame = metadataAvailable &&
+      _canonical(serviceBefore) == _canonical(serviceAfter) &&
+      _canonical(layerBefore) == _canonical(layerAfter);
+  return {
+    'layerId': 78,
+    'pageSize': pageSize,
+    'requests': requests,
+    'declarations': {
+      'serviceBefore': coherenceDeclarations(serviceBefore),
+      'layerBefore': coherenceDeclarations(layerBefore),
+      'serviceAfter': coherenceDeclarations(serviceAfter),
+      'layerAfter': coherenceDeclarations(layerAfter),
+    },
+    'queryCapability': canQuery ? 'declared' : 'absent, false, or malformed',
+    'paginationAndOrdering':
+        canPage ? 'declared' : 'absent, false, or malformed',
+    'metadataComparison': !metadataAvailable
+        ? 'inconclusive'
+        : metadataSame
+            ? 'unchanged'
+            : 'changed',
+    'objectIdCountConsistency': idsConsistent ? 'observed' : 'inconclusive',
+    'boundedPageConsistency': pagesValid ? 'observed' : 'inconclusive',
+    'immediateRepeatability': repeated ? 'observed' : 'inconclusive',
+    'retrievalCoverage':
+        idsConsistent && pagesValid && beforeIds.length <= pageSize * 2
+            ? 'all features represented in bounded pages'
+            : 'bounded sample only or inconclusive',
+    'sourceRevisionPinning': 'not established',
+    'immutableSnapshotCoherence': 'not established',
+    'historicMomentNote': 'A source lastEditDate is not a snapshot token. '
+        'Historic query acceptance alone does not establish immutable retention '
+        'or a coherent complete retrieval.',
+    'decision': idsConsistent && pagesValid && repeated && metadataSame
+        ? 'observational repeatability and ID/count consistency only'
+        : 'unsupported or inconclusive',
+  };
+}

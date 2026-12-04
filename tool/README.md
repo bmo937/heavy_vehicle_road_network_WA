@@ -159,10 +159,56 @@ not the successful live evidence. Use explicit `--output-report` and
 `--output-json` paths to avoid overwriting these historical captures when
 rerunning the probe; a new live run observes a potentially different revision.
 
+### Layer 78 coherence experiment
+
+Run the existing **Main Roads schema probe** workflow on this branch with
+`mode=coherence-only`, then download the `main-roads-schema-investigation`
+artifact, including for a failed run. Preserve a successful live report and
+JSON in the repository in a follow-up, with the run URL and UTC time; artifacts
+expire after 14 days. Never overwrite the PR #53 live evidence or the separate
+failed sandbox capture. To reproduce locally without overwriting either:
+
+```bash
+flutter pub get
+dart run tool/main_roads_schema_probe.dart --coherence-only \
+  --output-report=/tmp/main-roads-coherence/report.md \
+  --output-json=/tmp/main-roads-coherence/summary.json
+```
+
+The read-only experiment records before/after service and layer metadata,
+explicit absent declarations, HTTP status, relevant response headers, UTC
+times, exact query URIs, raw responses, count, sorted full ID sets before and
+after, two bounded ordered geometry pages and a repeat of the first page.
+The ID set may be large; geometry retrieval is limited to two pages of 10.
+Pagination queries run only when query, pagination and ordering capabilities
+are explicitly declared. If historic-moment querying is advertised and the
+layer supplies an integer `editingInfo.lastEditDate`, the probe also tries
+count, IDs and a first page using that source date as `historicMoment`. An
+edit date is not a source-issued snapshot token. Replica/extract and other
+capabilities are recorded but no state-changing job is created. Examine raw
+responses and declarations before drawing any conclusion; absence, malformed
+values, HTTP failures and contradictory transfer-limit flags are not success.
+The generated JSON and Markdown use identical evidence; timestamps reflect
+observations, not source revisions.
+
+| Evidence outcome | Decision |
+| --- | --- |
+| Source-issued revision pinning and immutable complete retrieval conclusively established | Independently verify the source contract, then design and test an explicit end-to-end provenance contract. This probe does not automatically grant production permission. |
+| Only immediate repeatability and count/ID-set consistency observed | Observational only: contents may still come from different revisions; no immutable snapshot proof. |
+| Unsupported, contradictory, failed or inconclusive | Request further authoritative evidence; production stays fail-closed. |
+
+No experiment currently establishes a source-issued immutable retrieval
+boundary. Even a successful historic query does not prove retention,
+immutability, or complete pinned paging. Production still requires verified
+unique `GlobalID`; `OBJECTID` is not cross-revision identity. Enabling a
+snapshot-scoped model would additionally require complete retrieval, cache
+separation, graph transfer/rebinding and verified constraint boundaries.
+
 ## Tests (no network)
 
 ```
 flutter test test/tool/main_roads_schema_probe_test.dart
+flutter test test/tool/main_roads_coherence_test.dart
 ```
 
 # Tool: Main Roads topology probe
