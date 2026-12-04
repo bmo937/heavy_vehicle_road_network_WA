@@ -161,12 +161,16 @@ rerunning the probe; a new live run observes a potentially different revision.
 
 ### Layer 78 coherence experiment
 
-Run the existing **Main Roads schema probe** workflow on this branch with
+The [durable PR #55 coherence decision](../docs/main_roads_layer_78_coherence_decision.md)
+records the successful live run and closes the investigation on observational
+evidence only. Do not reopen the snapshot/revision-pinning path without
+materially new authoritative Main Roads capabilities or evidence.
+
+To investigate new evidence, run **Main Roads schema probe** with
 `mode=coherence-only`, then download the `main-roads-schema-investigation`
-artifact, including for a failed run. Preserve a successful live report and
-JSON in the repository in a follow-up, with the run URL and UTC time; artifacts
-expire after 14 days. Never overwrite the PR #53 live evidence or the separate
-failed sandbox capture. To reproduce locally without overwriting either:
+artifact, including for a failed run. Artifacts expire after 14 days. Never
+overwrite the PR #53 live evidence or the separate failed sandbox capture.
+To reproduce locally without overwriting either:
 
 ```bash
 flutter pub get
@@ -197,8 +201,8 @@ observations, not source revisions.
 | Only immediate repeatability and count/ID-set consistency observed | Observational only: contents may still come from different revisions; no immutable snapshot proof. |
 | Unsupported, contradictory, failed or inconclusive | Request further authoritative evidence; production stays fail-closed. |
 
-No experiment currently establishes a source-issued immutable retrieval
-boundary. Even a successful historic query does not prove retention,
+The recorded live experiment did not establish a source-issued immutable
+retrieval boundary. Even a successful historic query does not prove retention,
 immutability, or complete pinned paging. Production still requires verified
 unique `GlobalID`; `OBJECTID` is not cross-revision identity. Enabling a
 snapshot-scoped model would additionally require complete retrieval, cache
