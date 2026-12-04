@@ -304,18 +304,20 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
       beforeIds.length == expectedCount &&
       _canonical(beforeIds) == _canonical(afterIds);
 
-  bool validPage(Map<String, dynamic>? data, int offset) {
+  bool validPage(Map<String, dynamic>? data, int offset, List<int>? orderedIds,
+      {required bool idsAreConsistent}) {
     final features = data?['features'];
-    if (!idsConsistent ||
+    if (!idsAreConsistent ||
+        orderedIds == null ||
         features is! List ||
         features.length > pageSize ||
         (data?.containsKey('exceededTransferLimit') == true &&
             data?['exceededTransferLimit'] is! bool)) {
       return false;
     }
-    final end = (offset + pageSize).clamp(0, beforeIds.length);
+    final end = (offset + pageSize).clamp(0, orderedIds.length);
     final expected =
-        offset >= beforeIds.length ? <int>[] : beforeIds.sublist(offset, end);
+        offset >= orderedIds.length ? <int>[] : orderedIds.sublist(offset, end);
     final actual = <int>[];
     for (final feature in features) {
       if (feature is! Map ||
@@ -329,15 +331,17 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
       actual.add(id);
     }
     if (_canonical(actual) != _canonical(expected)) return false;
-    final more = end < beforeIds.length;
+    final more = end < orderedIds.length;
     if (data?['exceededTransferLimit'] == true && !more) return false;
     if (data?['exceededTransferLimit'] == false && more) return false;
     return true;
   }
 
-  final pagesValid = validPage(page, 0) &&
-      validPage(secondPage, pageSize) &&
-      validPage(repeat, 0);
+  final pagesValid =
+      validPage(page, 0, beforeIds, idsAreConsistent: idsConsistent) &&
+          validPage(secondPage, pageSize, beforeIds,
+              idsAreConsistent: idsConsistent) &&
+          validPage(repeat, 0, beforeIds, idsAreConsistent: idsConsistent);
   final repeated = pagesValid && _canonical(page) == _canonical(repeat);
   final metadataAvailable = serviceBefore != null &&
       serviceAfter != null &&
@@ -349,7 +353,35 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
   final historicFailures = historicRequestNames
       .where((name) => (requests[name] as Map?)?['status'] != 'success')
       .toList();
-  final historicQueriesSuccessful = historicFailures.isEmpty;
+  Map<String, dynamic>? historicResponse(String name) {
+    final response = (requests[name] as Map?)?['response'];
+    return response is Map ? Map<String, dynamic>.from(response) : null;
+  }
+
+  final historicCountData = historicResponse('historicCount');
+  final historicIdsData = historicResponse('historicIds');
+  final historicPageData = historicResponse('historicPage0');
+  final historicCount = historicCountData?['count'];
+  final historicCountValid = historicCount is int &&
+      historicCount >= 0 &&
+      (historicCountData?.containsKey('exceededTransferLimit') != true ||
+          historicCountData?['exceededTransferLimit'] == false);
+  final historicIds = validIds(historicIdsData);
+  final historicIdsConsistent = historicCountValid &&
+      historicIds != null &&
+      historicIds.length == historicCount;
+  final historicPageValid = !historicRequestNames.contains('historicPage0') ||
+      validPage(historicPageData, 0, historicIds,
+          idsAreConsistent: historicIdsConsistent);
+  final historicResponseFailures = <String>[
+    if (historicRequestNames.contains('historicCount') && !historicCountValid)
+      'historicCount',
+    if (historicRequestNames.contains('historicIds') && !historicIdsConsistent)
+      'historicIds',
+    if (!historicPageValid) 'historicPage0',
+  ];
+  final historicQueriesSuccessful =
+      historicFailures.isEmpty && historicResponseFailures.isEmpty;
   return {
     'layerId': 78,
     'pageSize': pageSize,
@@ -373,10 +405,18 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
     'immediateRepeatability': repeated ? 'observed' : 'inconclusive',
     'historicQueryOutcome': historicRequestNames.isEmpty
         ? 'not attempted'
-        : historicQueriesSuccessful
-            ? 'successful'
-            : 'failed',
+        : historicFailures.isNotEmpty
+            ? 'failed'
+            : historicResponseFailures.isNotEmpty
+                ? 'inconclusive'
+                : 'successful',
     'historicRequestFailures': historicFailures,
+    'historicResponseFailures': historicResponseFailures,
+    'historicResponseValidation': historicRequestNames.isEmpty
+        ? 'not attempted'
+        : historicResponseFailures.isEmpty
+            ? 'observed'
+            : 'inconclusive',
     'retrievalCoverage':
         idsConsistent && pagesValid && beforeIds.length <= pageSize * 2
             ? 'all features represented in bounded pages'

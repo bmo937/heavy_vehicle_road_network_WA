@@ -17,6 +17,9 @@ class FixtureAdapter implements HttpClientAdapter {
     this.historic = false,
     this.historicInArchivingInfo = false,
     this.historicFailure = false,
+    this.historicCountResponse,
+    this.historicIdsResponse,
+    this.historicPageResponse,
     this.geometry = const {
       'paths': [
         [
@@ -34,6 +37,9 @@ class FixtureAdapter implements HttpClientAdapter {
   final bool historic;
   final bool historicInArchivingInfo;
   final bool historicFailure;
+  final Object? historicCountResponse;
+  final Object? historicIdsResponse;
+  final Object? historicPageResponse;
   final Object? geometry;
   int metadataCalls = 0;
   int pageZeroCalls = 0;
@@ -68,6 +74,18 @@ class FixtureAdapter implements HttpClientAdapter {
       body = {
         'error': {'message': 'historic query unavailable'}
       };
+    } else if (uri.queryParameters.containsKey('historicMoment') &&
+        uri.queryParameters['returnCountOnly'] == 'true' &&
+        historicCountResponse != null) {
+      body = historicCountResponse!;
+    } else if (uri.queryParameters.containsKey('historicMoment') &&
+        uri.queryParameters['returnIdsOnly'] == 'true' &&
+        historicIdsResponse != null) {
+      body = historicIdsResponse!;
+    } else if (uri.queryParameters.containsKey('historicMoment') &&
+        uri.queryParameters.containsKey('resultOffset') &&
+        historicPageResponse != null) {
+      body = historicPageResponse!;
     } else if (uri.queryParameters['returnCountOnly'] == 'true') {
       body = {'count': 3};
     } else if (uri.queryParameters['returnIdsOnly'] == 'true') {
@@ -141,6 +159,7 @@ void main() {
     expect(result['objectIdCountConsistency'], 'observed');
     expect(result['boundedPageConsistency'], 'observed');
     expect(result['immediateRepeatability'], 'observed');
+    expect(result['historicResponseValidation'], 'not attempted');
     expect(result['sourceRevisionPinning'], 'not established');
     expect(result['immutableSnapshotCoherence'], 'not established');
     expect(result['decision'], contains('observational'));
@@ -250,6 +269,76 @@ void main() {
         ['historicCount', 'historicIds', 'historicPage0']);
     expect(result['decision'], 'unsupported or inconclusive');
     expect((requests['historicCount'] as Map)['status'], 'failed');
+  });
+
+  test('validates historic counts, IDs, page geometry and ordering', () async {
+    final contradictoryCount = FixtureAdapter(
+      historicInArchivingInfo: true,
+      historicCountResponse: {'count': 4},
+    );
+    final contradictoryIds = FixtureAdapter(
+      historicInArchivingInfo: true,
+      historicIdsResponse: {
+        'objectIds': [1, 2],
+      },
+    );
+    final exceededTransferLimit = FixtureAdapter(
+      historicInArchivingInfo: true,
+      historicIdsResponse: {
+        'objectIds': [3, 1, 2],
+        'exceededTransferLimit': true,
+      },
+    );
+    final malformedGeometry = FixtureAdapter(
+      historicInArchivingInfo: true,
+      historicPageResponse: {
+        'features': [
+          for (final id in [1, 2])
+            {
+              'attributes': {'OBJECTID': id},
+              'geometry': {'paths': 'not a list'},
+            }
+        ],
+        'exceededTransferLimit': true,
+      },
+    );
+    final mismatchedOrderedIds = FixtureAdapter(
+      historicInArchivingInfo: true,
+      historicPageResponse: {
+        'features': [
+          for (final id in [2, 1])
+            {
+              'attributes': {'OBJECTID': id},
+              'geometry': {
+                'paths': [
+                  [
+                    [0.0, 0.0],
+                    [1.0, 1.0]
+                  ]
+                ]
+              },
+            }
+        ],
+        'exceededTransferLimit': true,
+      },
+    );
+    for (final adapter in [
+      contradictoryCount,
+      contradictoryIds,
+      exceededTransferLimit,
+      malformedGeometry,
+      mismatchedOrderedIds,
+    ]) {
+      final result =
+          await fetchLayer78CoherenceEvidence(fixtureDio(adapter), pageSize: 2);
+      expect(result['objectIdCountConsistency'], 'observed');
+      expect(result['boundedPageConsistency'], 'observed');
+      expect(result['immediateRepeatability'], 'observed');
+      expect(result['historicQueryOutcome'], 'inconclusive');
+      expect(result['historicResponseValidation'], 'inconclusive');
+      expect(result['historicResponseFailures'], isNotEmpty);
+      expect(result['decision'], 'unsupported or inconclusive');
+    }
   });
 
   test('preserves HTTP and malformed response failures', () async {
