@@ -242,7 +242,10 @@ identify those bytes, not prove their common revision or verify a restriction.
 Before enabling snapshot-scoped graph identity, obtain reproducible,
 layer-specific evidence and a retrieval mechanism that pins an immutable
 revision or otherwise authoritatively guarantees a consistent complete
-snapshot. Then explicitly namespace feature and graph IDs to that snapshot,
+snapshot. The [PR #55 coherence decision](docs/main_roads_layer_78_coherence_decision.md)
+closes that feasibility investigation on observational evidence only; reopen
+it only for materially new authoritative Main Roads capabilities or evidence.
+Then explicitly namespace feature and graph IDs to that snapshot,
 retain the pagination/count/uniqueness checks, and keep cross-revision
 identity and verified bindings separate and fail-closed. The current cache,
 worker-isolate transfer and diagnostics protect against mixing assembled
