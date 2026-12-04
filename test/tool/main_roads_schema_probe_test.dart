@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -163,6 +164,51 @@ Segment _seg(int i,
 void main() {
   group('layer 78 identity evidence', () {
     _identityRegressionTests();
+    test('preserves the live and failed sandbox captures distinctly', () {
+      Map<String, dynamic> readSummary(String path) =>
+          jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+
+      final live = readSummary(
+          'tool/output/main_roads_schema_identity_live_2026-12-03.json');
+      final report = File('docs/main_roads_schema_identity_live_2026-12-03.md')
+          .readAsStringSync();
+      expect(report, renderReport(live));
+      expect(live['generatedAt'], '2026-12-03T23:49:59.247860Z');
+      expect(live['sourceService'], investigationBaseUrl);
+      expect(live['identityOnly'], isTrue);
+      expect(live['allLayersCompleteAndSuccessful'], isFalse);
+      expect(report, contains('Identity-only run: sample requests succeeded'));
+      expect(report, contains('full-layer investigation was not run'));
+
+      final liveEvidence = live['layer78IdentityEvidence'] as Map;
+      expect(liveEvidence['allRequestsSuccessful'], isTrue);
+      expect(liveEvidence['sampleIsCompleteSnapshot'], isFalse);
+      expect(liveEvidence['sampleSize'], 10);
+      final failed = readSummary('tool/output/main_roads_schema_summary.json');
+      final failedEvidence = failed['layer78IdentityEvidence'] as Map;
+      expect(failed['identityOnly'], isTrue);
+      expect(failedEvidence['allRequestsSuccessful'], isFalse);
+      expect(renderReport(failed), contains('Identity-only run: INCOMPLETE'));
+
+      for (final key in [
+        'serviceMetadata',
+        'layerMetadata',
+        'esriJsonSample',
+        'geoJsonSample'
+      ]) {
+        final request = liveEvidence[key] as Map;
+        expect(request['status'], 'success');
+        expect(Uri.parse(request['requestUri'] as String).queryParameters,
+            request['query']);
+        expect((failedEvidence[key] as Map)['status'], 'failed');
+      }
+      for (final key in ['esriJsonSample', 'geoJsonSample']) {
+        final sample = liveEvidence[key] as Map;
+        expect(sample['sampledFeatureCount'], 10);
+        expect(sample['missingGlobalIdCount'], 10);
+      }
+    });
+
     test('separates declarations and representation samples', () async {
       final a = _Adapter((o) {
         if (o.uri.path.endsWith('/MapServer')) {

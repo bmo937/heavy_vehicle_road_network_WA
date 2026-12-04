@@ -186,6 +186,69 @@ this remains unsupported until the source identity contract can be verified.
 Other network layers retain their raw source attributes and their existing
 per-operation validation; no replacement identity is inferred.
 
+#### Layer 78 identity decision
+
+The preserved [live report](docs/main_roads_schema_identity_live_2026-12-03.md)
+and [JSON](tool/output/main_roads_schema_identity_live_2026-12-03.json)
+contain the exact requests and captured responses from the successful
+2026-12-03 identity-only investigation. The
+[PR #53 Actions run](https://github.com/bmo937/heavy_vehicle_road_network_WA/actions/runs/47230835536)
+is supplementary provenance. The separate
+[sandbox report](docs/main_roads_schema_investigation.md) and
+[JSON](tool/output/main_roads_schema_summary.json) record an earlier failed
+run, not the live capture. The successful run is not a full-layer or
+revision-stability test. Its layer metadata declared:
+
+- Layer 78 is a polyline feature layer, with `Query,Map,Data`, a maximum
+  record count of 2000, and pagination and ordering support. The service and
+  layer advertised JSON, geoJSON and PBF.
+- `OBJECTID` has type `esriFieldTypeOID` and a unique `OBJECTID` index
+  (`R340462_pk`). There were no `objectIdField`, `objectIdFieldName`,
+  `globalIdField`, `globalIdFieldName`, or `uniqueIdField` properties in the
+  response, and no `GlobalID` field. `ROUTE_NE_ID`, the SLK and distance
+  fields, and `MAX_NETWORK` are doubles; `ROAD` and `ROAD_NAME` are strings.
+  The response also listed a unique index on `GEOLOC`; it does not declare a
+  durable road identity or a safe attribute/geometry composite key.
+- `isDataVersioned` and `isDataArchived` were false and
+  `supportsQueryWithHistoricMoment` was false; service-level
+  `supportsHistoricMoment` was false. Editing-info and edit-fields-info
+  properties were absent. `canModifyLayer: true` is not evidence that the data
+  is immutable or that a caller can pin a data revision.
+- Both ten-feature samples omitted `GlobalID`; their integer OBJECTIDs 1–10
+  matched. Neither that match nor the index proves identity across revisions,
+  or that separately requested pages and representations share a revision.
+
+These are distinct guarantees:
+
+| Guarantee | Required identity and current boundary |
+| --- | --- |
+| Features within a verified retrieval | A unique identifier scoped to that retrieval can suffice. The loader checks the count, unique OBJECTID sets before and after paging, and exact agreement with retrieved IDs; these checks establish ID-set completeness, not that feature contents came from one source revision. |
+| Graph edges and slices | Deterministic feature, part, vertex-range and direction identifiers suffice within the same immutable road snapshot. Today the compiler derives them from `GlobalID`; coordinate node IDs additionally depend on the recorded CRS/transformation contract. |
+| Rebinding the exact road snapshot | The load result's opaque snapshot token survives isolate transfer; rebinding rejects a different load result, even if its contents look equal. This token identifies the assembled result, not an authoritative Main Roads revision. Diagnostics and constraint attachment also check the original graph/snapshot provenance. |
+| Cross-revision identity | Matching a road or reusing an authoritative binding across independent source revisions needs a separately verified stable source identity and revision relationship. A validated non-empty unique string alone does not prove that stability. |
+| Verified constraints | Bridge edge IDs, intersection turns and Network 1 exclusions must be independently verified against the specific road snapshot and applicable constraint sources. Snapshot-scoped identifiers can refer to an explicitly verified same-snapshot binding, but cannot justify carrying that binding to another retrieval; candidates and proximity do not verify it. |
+
+**Decision:** retain the current `GlobalID` requirement and fail-closed
+production path. An OBJECTID-based graph key, even namespaced by the existing
+snapshot token, would distinguish assembled loads but would not prove that
+their pages represent a coherent source snapshot: an attribute or geometry can
+change without changing the count or OBJECTID set. Nor does an OBJECTID
+establish a durable identity for rebinding across revisions. A hash or
+composite of validated attributes and geometry has the same snapshot problem;
+duplicates, edits, geometry representation and CRS transformations also prevent
+inferring a stable source identity from it. Hashing the assembled result would
+identify those bytes, not prove their common revision or verify a restriction.
+
+Before enabling snapshot-scoped graph identity, obtain reproducible,
+layer-specific evidence and a retrieval mechanism that pins an immutable
+revision or otherwise authoritatively guarantees a consistent complete
+snapshot. Then explicitly namespace feature and graph IDs to that snapshot,
+retain the pagination/count/uniqueness checks, and keep cross-revision
+identity and verified bindings separate and fail-closed. The current cache,
+worker-isolate transfer and diagnostics protect against mixing assembled
+results; they do not supply a source revision. No visualiser-only fallback or
+change to routing and Network 1 semantics is warranted by this evidence.
+
 - `NavigationLayerCatalogue` resolves a Tandem Drive network (1–10) to its four
   layers from the existing `assets/menu_assets.json` catalogue (no second layer
   list) and rejects missing, duplicated or inconsistent entries.
