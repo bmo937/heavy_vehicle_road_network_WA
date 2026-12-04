@@ -100,6 +100,10 @@ void main() {
         {'status': 'present', 'value': true});
     expect(coherenceDeclarations(null)['currentVersion'],
         {'status': 'unavailable'});
+    expect(
+        coherenceDeclarations({'advancedQueryCapabilities': 'invalid'})[
+            'advancedQueryCapabilities.supportsPagination'],
+        {'status': 'malformed parent'});
   });
 
   test('preserves requests and labels repeatability as observational',
@@ -169,4 +173,41 @@ void main() {
     }
     expect(result['sourceRevisionPinning'], 'not established');
   });
+
+  test('preserves HTTP and malformed response failures', () async {
+    final dio = Dio(BaseOptions(responseType: ResponseType.plain))
+      ..httpClientAdapter = FailureAdapter();
+    final result = await fetchLayer78CoherenceEvidence(dio, pageSize: 2);
+    final requests = result['requests'] as Map;
+    final service = requests['serviceBefore'] as Map;
+    final layer = requests['layerBefore'] as Map;
+    expect(service['status'], 'failed');
+    expect(service['statusCode'], 503);
+    expect(service['response'], {'error': 'unavailable'});
+    expect((service['headers'] as Map)['x-source-generation'], ['42']);
+    expect(layer['rawResponse'], 'not json');
+    expect(layer['status'], 'failed');
+    expect(result['decision'], 'unsupported or inconclusive');
+    final summary = buildSummary(
+        layers: {}, failures: {}, sampleLimit: 0, generatedAt: 'test');
+    summary['coherenceOnly'] = true;
+    summary['layer78CoherenceEvidence'] = result;
+    expect(renderReport(summary), contains('INCOMPLETE - unsupported'));
+  });
+}
+
+class FailureAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? data,
+      Future<void>? cancel) async {
+    if (options.uri.path.endsWith('/MapServer')) {
+      return ResponseBody.fromString('{"error":"unavailable"}', 503, headers: {
+        'x-source-generation': ['42']
+      });
+    }
+    return ResponseBody.fromString('not json', 200);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

@@ -17,8 +17,12 @@ String renderReport(Map<String, dynamic> s) {
   final incomplete = (s['incompleteLayers'] as Map).cast<String, dynamic>();
   if (s['coherenceOnly'] == true) {
     final evidence = s['layer78CoherenceEvidence'] as Map?;
-    b.writeln(
-        '**Coherence investigation: ${evidence?['decision'] ?? 'INCOMPLETE'}** '
+    final decision = evidence?['decision'] ?? 'no evidence';
+    final status =
+        decision == 'observational repeatability and ID/count consistency only'
+            ? decision
+            : 'INCOMPLETE - $decision';
+    b.writeln('**Coherence investigation: $status** '
         '(not proof of an immutable source snapshot).');
   } else if (s['identityOnly'] == true) {
     final success =

@@ -136,7 +136,7 @@ change. The full probe includes the same identity section; failures remain
 visible in the report and cause a nonzero exit.
 
 In GitHub Actions, manually run **Main Roads schema probe** on the desired ref,
-selecting `identity-only` (the default) or `full`. Download the
+selecting `coherence-only` (the default), `identity-only` or `full`. Download the
 `main-roads-schema-investigation` artifact from that run, including failed
 runs. Outputs are written to a fresh runner-temporary directory, so an early
 failure cannot publish checked-in stale evidence. A successful identity-only

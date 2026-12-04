@@ -44,8 +44,14 @@ Map<String, dynamic> coherenceDeclarations(Map<String, dynamic>? response) {
   for (final path in _declarationPaths) {
     dynamic value = response;
     var present = response != null;
+    var malformedParent = false;
     for (final part in path.split('.')) {
-      if (value is! Map || !value.containsKey(part)) {
+      if (value is! Map) {
+        malformedParent = true;
+        present = false;
+        break;
+      }
+      if (!value.containsKey(part)) {
         present = false;
         break;
       }
@@ -53,7 +59,13 @@ Map<String, dynamic> coherenceDeclarations(Map<String, dynamic>? response) {
     }
     result[path] = present
         ? {'status': 'present', 'value': value}
-        : {'status': response == null ? 'unavailable' : 'absent'};
+        : {
+            'status': response == null
+                ? 'unavailable'
+                : malformedParent
+                    ? 'malformed parent'
+                    : 'absent'
+          };
   }
   return result;
 }
@@ -118,6 +130,13 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
           'vary',
         ])
           key: response.headers.value(key),
+        for (final entry in response.headers.map.entries)
+          if (RegExp(r'(revision|generation|replica|snapshot|historic|version)',
+                      caseSensitive: false)
+                  .hasMatch(entry.key) &&
+              !RegExp(r'(cookie|authorization|token)', caseSensitive: false)
+                  .hasMatch(entry.key))
+            entry.key: entry.value,
       };
       final raw = response.data;
       dynamic decoded;
@@ -126,6 +145,7 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
       } on FormatException catch (e) {
         evidence['status'] = 'failed';
         evidence['error'] = 'Malformed JSON: ${e.message}';
+        evidence['rawResponse'] = raw;
         return null;
       }
       evidence['response'] = decoded;
@@ -156,7 +176,8 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
   final serviceBefore = await capture('serviceBefore', serviceUri);
   final layerBefore = await capture('layerBefore', metadataUri);
   final capabilities = layerBefore?['capabilities'];
-  final canQuery = capabilities is String &&
+  final canQuery = layerBefore?['id'] == 78 &&
+      capabilities is String &&
       capabilities.split(',').any((v) => v.trim().toLowerCase() == 'query');
   final canPage = canQuery &&
       _declaresTrue(layerBefore, 'supportsPagination') &&
