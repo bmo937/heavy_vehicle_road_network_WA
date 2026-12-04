@@ -10,12 +10,21 @@ String renderReport(Map<String, dynamic> s) {
     ..writeln('- Source service: `${s['sourceService']}`')
     ..writeln('- Generated (UTC): ${s['generatedAt']}')
     ..writeln('- Regenerate: `dart run tool/main_roads_schema_probe.dart'
-        '${s['identityOnly'] == true ? ' --identity-only' : ''}`')
+        '${s['coherenceOnly'] == true ? ' --coherence-only' : s['identityOnly'] == true ? ' --identity-only' : ''}`')
     ..writeln();
 
   final failed = (s['failedLayers'] as Map).cast<String, dynamic>();
   final incomplete = (s['incompleteLayers'] as Map).cast<String, dynamic>();
-  if (s['identityOnly'] == true) {
+  if (s['coherenceOnly'] == true) {
+    final evidence = s['layer78CoherenceEvidence'] as Map?;
+    final decision = evidence?['decision'] ?? 'no evidence';
+    final status =
+        decision == 'observational repeatability and ID/count consistency only'
+            ? decision
+            : 'INCOMPLETE - $decision';
+    b.writeln('**Coherence investigation: $status** '
+        '(not proof of an immutable source snapshot).');
+  } else if (s['identityOnly'] == true) {
     final success =
         (s['layer78IdentityEvidence'] as Map?)?['allRequestsSuccessful'] ==
             true;
@@ -92,6 +101,16 @@ String renderReport(Map<String, dynamic> s) {
         'count, OBJECTID, topology and provenance checks; a sample does not '
         'establish that this is possible. Production remains fail closed '
         'without a verified stable GlobalID contract.\n');
+  }
+  if (s['layer78CoherenceEvidence'] != null) {
+    b.writeln('## Layer 78 coherence evidence\n');
+    b.writeln('Count and ID-set agreement and immediate repeated responses '
+        'are observations, not revision pinning or proof of immutable snapshot '
+        'coherence. The ID set is sorted client-side, not a durable identity. '
+        'HTTP cache validators and edit dates are not assumed to pin query '
+        'requests. Full raw declarations, responses, request parameters, '
+        'timestamps and relevant HTTP headers follow.\n');
+    block('Coherence experiment', s['layer78CoherenceEvidence']);
   }
   layerTable(
       'Bridges (29, 34, 74)', (s['bridges'] as Map?)?.cast<String, dynamic>());
