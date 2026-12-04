@@ -15,6 +15,16 @@ class FixtureAdapter implements HttpClientAdapter {
     this.changedRepeat = false,
     this.contradictoryTransfer = false,
     this.historic = false,
+    this.historicInArchivingInfo = false,
+    this.historicFailure = false,
+    this.geometry = const {
+      'paths': [
+        [
+          [0.0, 0.0],
+          [1.0, 1.0]
+        ]
+      ]
+    },
   });
 
   final Object? pagination;
@@ -22,6 +32,9 @@ class FixtureAdapter implements HttpClientAdapter {
   final bool changedRepeat;
   final bool contradictoryTransfer;
   final bool historic;
+  final bool historicInArchivingInfo;
+  final bool historicFailure;
+  final Object? geometry;
   int metadataCalls = 0;
   int pageZeroCalls = 0;
 
@@ -43,8 +56,17 @@ class FixtureAdapter implements HttpClientAdapter {
         'advancedQueryCapabilities': {
           if (pagination != null) 'supportsPagination': pagination,
           'supportsOrderBy': true,
-          'supportsQueryWithHistoricMoment': historic,
+          if (!historicInArchivingInfo)
+            'supportsQueryWithHistoricMoment': historic,
         },
+        'archivingInfo': {
+          'supportsQueryWithHistoricMoment': historicInArchivingInfo,
+        },
+      };
+    } else if (historicFailure &&
+        uri.queryParameters.containsKey('historicMoment')) {
+      body = {
+        'error': {'message': 'historic query unavailable'}
       };
     } else if (uri.queryParameters['returnCountOnly'] == 'true') {
       body = {'count': 3};
@@ -64,7 +86,7 @@ class FixtureAdapter implements HttpClientAdapter {
                 'OBJECTID': id,
                 'name': changedRepeat && pageZeroCalls > 1 ? 'changed' : 'same'
               },
-              'geometry': {'paths': []}
+              if (geometry != null) 'geometry': geometry,
             }
         ],
         'exceededTransferLimit': contradictoryTransfer ? false : offset == 0,
@@ -74,6 +96,11 @@ class FixtureAdapter implements HttpClientAdapter {
       Headers.contentTypeHeader: ['application/json'],
       'etag': ['"observed"'],
       'last-modified': ['Wed, 01 Jan 2020 00:00:00 GMT'],
+      'x-snapshot-token': ['snapshot-42'],
+      'x-revision-token': ['revision-43'],
+      'x-auth-token': ['credential-value'],
+      'authorization': ['******'],
+      'x-snapshot-authorization': ['******'],
     });
   }
 
@@ -122,6 +149,12 @@ void main() {
     expect(
         Uri.parse(page['requestUri'] as String).queryParameters, page['query']);
     expect((page['headers'] as Map)['etag'], '"observed"');
+    expect((page['headers'] as Map)['x-snapshot-token'], ['snapshot-42']);
+    expect((page['headers'] as Map)['x-revision-token'], ['revision-43']);
+    expect((page['headers'] as Map).containsKey('x-auth-token'), isFalse);
+    expect((page['headers'] as Map).containsKey('authorization'), isFalse);
+    expect((page['headers'] as Map).containsKey('x-snapshot-authorization'),
+        isFalse);
     expect(page['statusCode'], 200);
     expect(page['startedAtUtc'], isNotNull);
     expect(page['finishedAtUtc'], isNotNull);
@@ -162,16 +195,61 @@ void main() {
     expect(changed['metadataComparison'], 'changed');
   });
 
-  test('historic query uses the source edit date without claiming a token',
+  test('rejects missing and malformed Esri polyline geometries', () async {
+    for (final geometry in [
+      null,
+      {'paths': 'not a list'},
+      {
+        'paths': [
+          [
+            [0.0, 0.0]
+          ]
+        ]
+      },
+    ]) {
+      final result = await fetchLayer78CoherenceEvidence(
+          fixtureDio(FixtureAdapter(geometry: geometry)),
+          pageSize: 2);
+      expect(result['boundedPageConsistency'], 'inconclusive');
+      expect(result['decision'], 'unsupported or inconclusive');
+    }
+  });
+
+  test('detects historic support in archivingInfo and uses the edit date',
       () async {
     final result = await fetchLayer78CoherenceEvidence(
-        fixtureDio(FixtureAdapter(historic: true)),
+        fixtureDio(FixtureAdapter(historicInArchivingInfo: true)),
         pageSize: 2);
     final requests = result['requests'] as Map;
     for (final key in ['historicCount', 'historicIds', 'historicPage0']) {
       expect((requests[key] as Map)['query']['historicMoment'], '1');
     }
+    expect(
+        (result['declarations'] as Map)['layerBefore']
+            ['archivingInfo.supportsQueryWithHistoricMoment'],
+        {'status': 'present', 'value': true});
+    expect(result['historicQueryOutcome'], 'successful');
     expect(result['sourceRevisionPinning'], 'not established');
+  });
+
+  test(
+      'historic request failures fail overall without erasing ordinary results',
+      () async {
+    final result = await fetchLayer78CoherenceEvidence(
+        fixtureDio(FixtureAdapter(
+          historicInArchivingInfo: true,
+          historicFailure: true,
+        )),
+        pageSize: 2);
+    final requests = result['requests'] as Map;
+    expect(result['objectIdCountConsistency'], 'observed');
+    expect(result['boundedPageConsistency'], 'observed');
+    expect(result['immediateRepeatability'], 'observed');
+    expect(result['historicQueryOutcome'], 'failed');
+    expect(result['historicRequestFailures'],
+        ['historicCount', 'historicIds', 'historicPage0']);
+    expect(result['decision'], 'unsupported or inconclusive');
+    expect((requests['historicCount'] as Map)['status'], 'failed');
   });
 
   test('preserves HTTP and malformed response failures', () async {

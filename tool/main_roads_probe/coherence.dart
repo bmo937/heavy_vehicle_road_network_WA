@@ -14,6 +14,7 @@ const _declarationPaths = <String>[
   'isDataVersioned',
   'isDataArchived',
   'supportsHistoricMoment',
+  'archivingInfo.supportsQueryWithHistoricMoment',
   'advancedQueryCapabilities.supportsQueryWithHistoricMoment',
   'advancedQueryCapabilities.supportsQueryWithResultType',
   'advancedQueryCapabilities.supportsPagination',
@@ -72,11 +73,28 @@ Map<String, dynamic> coherenceDeclarations(Map<String, dynamic>? response) {
 
 bool _declaresTrue(Map<String, dynamic>? metadata, String name) {
   final advanced = metadata?['advancedQueryCapabilities'];
+  final archiving = metadata?['archivingInfo'];
   final values = [
     if (advanced is Map && advanced.containsKey(name)) advanced[name],
+    if (archiving is Map && archiving.containsKey(name)) archiving[name],
     if (metadata?.containsKey(name) == true) metadata?[name],
   ];
   return values.isNotEmpty && values.every((v) => v == true);
+}
+
+bool _isRevisionEvidenceHeader(String name) =>
+    RegExp(r'(revision|generation|replica|snapshot|historic|version)',
+            caseSensitive: false)
+        .hasMatch(name);
+
+bool _isAuthenticationHeader(String name) {
+  final lower = name.toLowerCase();
+  if (RegExp(
+          r'(authorization|cookie|api[-_]?key|access[-_]?token|auth[-_]?token|esri[-_]?token)')
+      .hasMatch(lower)) {
+    return true;
+  }
+  return lower.contains('token') && !_isRevisionEvidenceHeader(name);
 }
 
 /// Compares JSON values without treating object-key ordering as a change.
@@ -91,6 +109,24 @@ String _canonical(Object? value) {
   }
 
   return jsonEncode(normalize(value));
+}
+
+bool _validPolylineGeometry(Object? value) {
+  if (value is! Map || value['paths'] is! List) return false;
+  final paths = value['paths'] as List;
+  if (paths.isEmpty) return false;
+  for (final path in paths) {
+    if (path is! List || path.length < 2) return false;
+    for (final point in path) {
+      if (point is! List ||
+          point.length < 2 ||
+          point.take(2).any(
+              (coordinate) => coordinate is! num || !coordinate.isFinite)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /// All operations are read-only and bounded except the authoritative ID set.
@@ -131,11 +167,8 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
         ])
           key: response.headers.value(key),
         for (final entry in response.headers.map.entries)
-          if (RegExp(r'(revision|generation|replica|snapshot|historic|version)',
-                      caseSensitive: false)
-                  .hasMatch(entry.key) &&
-              !RegExp(r'(cookie|authorization|token)', caseSensitive: false)
-                  .hasMatch(entry.key))
+          if (_isRevisionEvidenceHeader(entry.key) &&
+              !_isAuthenticationHeader(entry.key))
             entry.key: entry.value,
       };
       final raw = response.data;
@@ -188,6 +221,7 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
   Map<String, dynamic>? page;
   Map<String, dynamic>? repeat;
   Map<String, dynamic>? secondPage;
+  final historicRequestNames = <String>[];
   if (canQuery) {
     count = await capture('count', query({'returnCountOnly': 'true'}));
     idsBefore = await capture('idsBefore', query({'returnIdsOnly': 'true'}));
@@ -214,6 +248,7 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
       _declaresTrue(layerBefore, 'supportsQueryWithHistoricMoment') &&
       lastEdit is int &&
       lastEdit >= 0) {
+    historicRequestNames.addAll(['historicCount', 'historicIds']);
     await capture(
         'historicCount',
         query({
@@ -227,6 +262,7 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
           'historicMoment': '$lastEdit',
         }));
     if (canPage) {
+      historicRequestNames.add('historicPage0');
       await capture(
           'historicPage0',
           query({
@@ -282,8 +318,13 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
         offset >= beforeIds.length ? <int>[] : beforeIds.sublist(offset, end);
     final actual = <int>[];
     for (final feature in features) {
-      final attrs = feature is Map ? feature['attributes'] : null;
-      final id = attrs is Map ? attrs['OBJECTID'] : null;
+      if (feature is! Map ||
+          feature['attributes'] is! Map ||
+          !_validPolylineGeometry(feature['geometry'])) {
+        return false;
+      }
+      final attrs = feature['attributes'] as Map;
+      final id = attrs['OBJECTID'];
       if (id is! int) return false;
       actual.add(id);
     }
@@ -305,6 +346,10 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
   final metadataSame = metadataAvailable &&
       _canonical(serviceBefore) == _canonical(serviceAfter) &&
       _canonical(layerBefore) == _canonical(layerAfter);
+  final historicFailures = historicRequestNames
+      .where((name) => (requests[name] as Map?)?['status'] != 'success')
+      .toList();
+  final historicQueriesSuccessful = historicFailures.isEmpty;
   return {
     'layerId': 78,
     'pageSize': pageSize,
@@ -326,6 +371,12 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
     'objectIdCountConsistency': idsConsistent ? 'observed' : 'inconclusive',
     'boundedPageConsistency': pagesValid ? 'observed' : 'inconclusive',
     'immediateRepeatability': repeated ? 'observed' : 'inconclusive',
+    'historicQueryOutcome': historicRequestNames.isEmpty
+        ? 'not attempted'
+        : historicQueriesSuccessful
+            ? 'successful'
+            : 'failed',
+    'historicRequestFailures': historicFailures,
     'retrievalCoverage':
         idsConsistent && pagesValid && beforeIds.length <= pageSize * 2
             ? 'all features represented in bounded pages'
@@ -335,7 +386,11 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
     'historicMomentNote': 'A source lastEditDate is not a snapshot token. '
         'Historic query acceptance alone does not establish immutable retention '
         'or a coherent complete retrieval.',
-    'decision': idsConsistent && pagesValid && repeated && metadataSame
+    'decision': idsConsistent &&
+            pagesValid &&
+            repeated &&
+            metadataSame &&
+            historicQueriesSuccessful
         ? 'observational repeatability and ID/count consistency only'
         : 'unsupported or inconclusive',
   };
