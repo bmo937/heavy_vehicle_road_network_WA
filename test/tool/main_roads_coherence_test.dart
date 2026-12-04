@@ -20,6 +20,7 @@ class FixtureAdapter implements HttpClientAdapter {
     this.historicCountResponse,
     this.historicIdsResponse,
     this.historicPageResponse,
+    this.repeatedHeaders = false,
     this.geometry = const {
       'paths': [
         [
@@ -40,6 +41,7 @@ class FixtureAdapter implements HttpClientAdapter {
   final Object? historicCountResponse;
   final Object? historicIdsResponse;
   final Object? historicPageResponse;
+  final bool repeatedHeaders;
   final Object? geometry;
   int metadataCalls = 0;
   int pageZeroCalls = 0;
@@ -112,10 +114,13 @@ class FixtureAdapter implements HttpClientAdapter {
     }
     return ResponseBody.fromString(jsonEncode(body), 200, headers: {
       Headers.contentTypeHeader: ['application/json'],
-      'etag': ['"observed"'],
+      'etag':
+          repeatedHeaders ? ['"observed-1"', '"observed-2"'] : ['"observed"'],
       'last-modified': ['Wed, 01 Jan 2020 00:00:00 GMT'],
-      'x-snapshot-token': ['snapshot-42'],
-      'x-revision-token': ['revision-43'],
+      'x-snapshot-token':
+          repeatedHeaders ? ['snapshot-42a', 'snapshot-42b'] : ['snapshot-42'],
+      'x-revision-token':
+          repeatedHeaders ? ['revision-43a', 'revision-43b'] : ['revision-43'],
       'x-auth-token': ['credential-value'],
       'authorization': ['******'],
       'x-snapshot-authorization': ['******'],
@@ -185,6 +190,22 @@ void main() {
     expect(renderReport(summary),
         contains('not proof of an immutable source snapshot'));
     expect(renderReport(summary), contains('observational repeatability'));
+  });
+
+  test('preserves repeated headers and completes evidence capture', () async {
+    final result = await fetchLayer78CoherenceEvidence(
+        fixtureDio(FixtureAdapter(repeatedHeaders: true)),
+        pageSize: 2);
+    final requests = result['requests'] as Map;
+    final page = requests['page0'] as Map;
+    final headers = page['headers'] as Map;
+    expect(result['decision'], contains('observational'));
+    expect(headers['etag'], ['"observed-1"', '"observed-2"']);
+    expect(headers['x-snapshot-token'], ['snapshot-42a', 'snapshot-42b']);
+    expect(headers['x-revision-token'], ['revision-43a', 'revision-43b']);
+    expect(headers.containsKey('x-auth-token'), isFalse);
+    expect(page['status'], 'success');
+    expect((page['response'] as Map)['features'], hasLength(2));
   });
 
   test('missing or malformed capability prevents page requests', () async {

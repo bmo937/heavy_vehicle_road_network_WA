@@ -149,12 +149,26 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
       'startedAtUtc': DateTime.now().toUtc().toIso8601String(),
     };
     requests[name] = evidence;
+    Object? rawResponse;
     try {
       final response = await dio.getUri<dynamic>(
         uri,
         options: Options(validateStatus: (_) => true),
       );
       evidence['statusCode'] = response.statusCode;
+      rawResponse = response.data;
+      dynamic headerValue(List<String>? values) {
+        if (values == null) return null;
+        return values.length == 1 ? values.single : List<String>.from(values);
+      }
+
+      List<String>? headerValues(String name) {
+        for (final entry in response.headers.map.entries) {
+          if (entry.key.toLowerCase() == name) return entry.value;
+        }
+        return null;
+      }
+
       evidence['headers'] = {
         for (final key in [
           'date',
@@ -165,13 +179,13 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
           'age',
           'vary',
         ])
-          key: response.headers.value(key),
+          key: headerValue(headerValues(key)),
         for (final entry in response.headers.map.entries)
           if (_isRevisionEvidenceHeader(entry.key) &&
               !_isAuthenticationHeader(entry.key))
-            entry.key: entry.value,
+            entry.key: List<String>.from(entry.value),
       };
-      final raw = response.data;
+      final raw = rawResponse;
       dynamic decoded;
       try {
         decoded = raw is String ? jsonDecode(raw) : raw;
@@ -195,6 +209,11 @@ Future<Map<String, dynamic>> fetchLayer78CoherenceEvidence(
       evidence['status'] = 'failed';
       evidence['statusCode'] = e.response?.statusCode;
       evidence['error'] = 'Request failed: ${e.type.name}';
+      return null;
+    } on Object catch (e) {
+      evidence['status'] = 'failed';
+      evidence['error'] = 'Response processing failed: ${e.runtimeType}';
+      if (rawResponse != null) evidence['rawResponse'] = rawResponse;
       return null;
     } finally {
       evidence['finishedAtUtc'] = DateTime.now().toUtc().toIso8601String();
