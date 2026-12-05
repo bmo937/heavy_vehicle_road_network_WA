@@ -7,8 +7,15 @@ import 'geo.dart';
 class EndpointSegmentProximity {
   EndpointSegmentProximity({
     required this.eligibleEndpointCount,
+    required this.exactSharedEndpointCount,
     required this.withinRadiusCount,
     required this.withoutCandidateWithinRadius,
+    required this.candidateSegmentCount,
+    required this.segmentComparisonCount,
+    required this.indexedSegmentCount,
+    required this.oversizedSegmentCount,
+    required this.zeroLengthSegmentCount,
+    required this.malformedPartCount,
     required this.nearestSegmentDistanceBuckets,
     required this.nearestInteriorDistanceBuckets,
     required this.nearestLocationKinds,
@@ -19,8 +26,15 @@ class EndpointSegmentProximity {
   });
 
   final int eligibleEndpointCount;
+  final int exactSharedEndpointCount;
   final int withinRadiusCount;
   final int withoutCandidateWithinRadius;
+  final int candidateSegmentCount;
+  final int segmentComparisonCount;
+  final int indexedSegmentCount;
+  final int oversizedSegmentCount;
+  final int zeroLengthSegmentCount;
+  final int malformedPartCount;
   final Map<String, int> nearestSegmentDistanceBuckets;
   final Map<String, int> nearestInteriorDistanceBuckets;
   final Map<String, int> nearestLocationKinds;
@@ -31,8 +45,15 @@ class EndpointSegmentProximity {
 
   Map<String, dynamic> toJson() => {
         'eligibleEndpointCount': eligibleEndpointCount,
+        'exactSharedEndpointCount': exactSharedEndpointCount,
         'endpointsWithCandidateWithinRadius': withinRadiusCount,
         'endpointsWithoutCandidateWithinRadius': withoutCandidateWithinRadius,
+        'candidateSegmentCount': candidateSegmentCount,
+        'segmentComparisonCount': segmentComparisonCount,
+        'indexedSegmentCount': indexedSegmentCount,
+        'oversizedSegmentCount': oversizedSegmentCount,
+        'zeroLengthSegmentCount': zeroLengthSegmentCount,
+        'malformedPartCount': malformedPartCount,
         'searchRadiusMetres': searchRadiusMetres,
         'nearestSegmentDistanceBuckets': nearestSegmentDistanceBuckets,
         'nearestInteriorDistanceBuckets': nearestInteriorDistanceBuckets,
@@ -130,6 +151,18 @@ _Projection _project(_Endpoint p, _Segment s) {
   );
 }
 
+int _compareMatches(_Match a, _Match b, List<MainRoadsNetworkSegment> features) {
+  final distance = a.projection.distance.compareTo(b.projection.distance);
+  if (distance != 0) return distance;
+  final globalId = features[a.segment.feature]
+      .globalId
+      .compareTo(features[b.segment.feature].globalId);
+  if (globalId != 0) return globalId;
+  final part = a.segment.part.compareTo(b.segment.part);
+  if (part != 0) return part;
+  return a.segment.index.compareTo(b.segment.index);
+}
+
 EndpointSegmentProximity analyzeEndpointSegmentProximity(
   List<MainRoadsNetworkSegment> features, {
   double radiusMetres = 10,
@@ -138,18 +171,23 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   if (!radiusMetres.isFinite || radiusMetres < 10) {
     throw ArgumentError.value(radiusMetres, 'radiusMetres');
   }
+  if (detailLimit < 0) {
+    throw ArgumentError.value(detailLimit, 'detailLimit');
+  }
 
   final endpoints = <_Endpoint>[];
   final endpointFeatures = <(double, double), Set<int>>{};
   final segments = <_Segment>[];
   var maxAbsLat = 0.0;
+  var malformedPartCount = 0;
+  var zeroLengthSegmentCount = 0;
 
   for (var f = 0; f < features.length; f++) {
     for (var p = 0; p < features[f].parts.length; p++) {
       final part = features[f].parts[p];
       if (part.length < 2) {
-        throw ArgumentError(
-            'feature ${features[f].globalId} part $p has fewer than 2 vertices');
+        malformedPartCount++;
+        continue;
       }
       final ends = [part.first, part.last];
       for (var e = 0; e < ends.length; e++) {
@@ -160,7 +198,10 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
       }
       for (var i = 0; i + 1 < part.length; i++) {
         final a = part[i], b = part[i + 1];
-        if (a.latitude == b.latitude && a.longitude == b.longitude) continue;
+        if (a.latitude == b.latitude && a.longitude == b.longitude) {
+          zeroLengthSegmentCount++;
+          continue;
+        }
         segments.add(_Segment(f, p, i, a, b));
         maxAbsLat =
             math.max(maxAbsLat, math.max(a.latitude.abs(), b.latitude.abs()));
@@ -178,10 +219,9 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   final grid = <(int, int), List<int>>{};
   final oversizedSegments = <int>[];
   const maxCellsPerSegment = 200000;
+  var indexedSegmentCount = 0;
   for (var i = 0; i < segments.length; i++) {
     final s = segments[i];
-    // Register the segment per piece (at most about one cell long) rather
-    // than over its whole bounding box, which is huge for long diagonals.
     final pieces = math.max(
       1,
       math.max(
@@ -217,6 +257,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
       oversizedSegments.add(i);
       continue;
     }
+    indexedSegmentCount++;
     for (final c in cells) {
       (grid[c] ??= []).add(i);
     }
@@ -234,31 +275,39 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   final details = <Map<String, dynamic>>[];
   var truncated = false;
   var eligible = 0;
+  var exactShared = 0;
   var within = 0;
+  var candidateSegmentCount = 0;
+  var segmentComparisonCount = 0;
 
   for (final e in endpoints) {
     final exactFeatures = endpointFeatures[(e.lng, e.lat)]!;
-    if (exactFeatures.any((f) => f != e.feature)) continue;
+    if (exactFeatures.any((f) => f != e.feature)) {
+      exactShared++;
+      continue;
+    }
     eligible++;
 
     _Match? best;
     _Match? bestInterior;
-    final candidates = [
+    final candidates = <int>{
       ...?grid[(cx(e.lng), cy(e.lat))],
       ...oversizedSegments,
-    ];
+    };
+    candidateSegmentCount += candidates.length;
     for (final id in candidates) {
       final s = segments[id];
       if (s.feature == e.feature) continue;
+      segmentComparisonCount++;
       final projection = _project(e, s);
       if (projection.distance > radiusMetres) continue;
       final match = _Match(s, projection);
-      if (best == null || projection.distance < best.projection.distance) {
+      if (best == null || _compareMatches(match, best, features) < 0) {
         best = match;
       }
       if (projection.location == 'segmentInterior' &&
           (bestInterior == null ||
-              projection.distance < bestInterior.projection.distance)) {
+              _compareMatches(match, bestInterior, features) < 0)) {
         bestInterior = match;
       }
     }
@@ -304,6 +353,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
         'nearestLongitude': best.projection.lng,
         'nearestLatitude': best.projection.lat,
         'distanceMetres': best.projection.distance,
+        'distanceBucket': _bucket(best.projection.distance, radiusMetres),
         'projectionT': best.projection.t,
         'targetLocation': best.projection.location,
         'sameRoad': source.road == target.road,
@@ -316,8 +366,15 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
 
   return EndpointSegmentProximity(
     eligibleEndpointCount: eligible,
+    exactSharedEndpointCount: exactShared,
     withinRadiusCount: within,
     withoutCandidateWithinRadius: eligible - within,
+    candidateSegmentCount: candidateSegmentCount,
+    segmentComparisonCount: segmentComparisonCount,
+    indexedSegmentCount: indexedSegmentCount,
+    oversizedSegmentCount: oversizedSegments.length,
+    zeroLengthSegmentCount: zeroLengthSegmentCount,
+    malformedPartCount: malformedPartCount,
     nearestSegmentDistanceBuckets: nearestBuckets,
     nearestInteriorDistanceBuckets: interiorBuckets,
     nearestLocationKinds: kinds,
