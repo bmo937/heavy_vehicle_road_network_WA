@@ -12,6 +12,7 @@
 migrate_working_dir/
 .githooks/
 local_pr_workflow_chat.md
+.mcp.json
 
 # IntelliJ related
 *.iml

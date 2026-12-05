@@ -122,9 +122,11 @@ Map<String, int> _distanceBuckets() => {
       '>10 m': 0,
     };
 
-String _bucket(double d, double radius) {
+const _searchRadiusMetres = 10.0;
+
+String _bucket(double d) {
   if (d == 0) return '0 m';
-  if (d > radius) return '>10 m';
+  if (d > _searchRadiusMetres) return '>10 m';
   return bucketForDistance(d, exact: false).label;
 }
 
@@ -186,12 +188,8 @@ int _compareMatches(
 
 EndpointSegmentProximity analyzeEndpointSegmentProximity(
   List<MainRoadsNetworkSegment> features, {
-  double radiusMetres = 10,
   int detailLimit = 20000,
 }) {
-  if (!radiusMetres.isFinite || radiusMetres < 10) {
-    throw ArgumentError.value(radiusMetres, 'radiusMetres');
-  }
   if (detailLimit < 0) {
     throw ArgumentError.value(detailLimit, 'detailLimit');
   }
@@ -230,12 +228,12 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
     }
   }
 
-  final cellLat = radiusMetres * 1.01 / metresPerDegreeLatitude;
+  final cellLat = _searchRadiusMetres * 1.01 / metresPerDegreeLatitude;
   final cosLat = math.max(0.05, math.cos(maxAbsLat * math.pi / 180));
   final cellLng = cellLat / cosLat;
   int cx(double lng) => (lng / cellLng).floor();
   int cy(double lat) => (lat / cellLat).floor();
-  final expandLat = radiusMetres / metresPerDegreeLatitude;
+  final expandLat = _searchRadiusMetres / metresPerDegreeLatitude;
   final expandLng = expandLat / cosLat;
   final grid = <(int, int), List<int>>{};
   final oversizedSegments = <int>[];
@@ -321,7 +319,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
       if (s.feature == e.feature) continue;
       segmentComparisonCount++;
       final projection = _project(e, s);
-      if (projection.distance > radiusMetres) continue;
+      if (projection.distance > _searchRadiusMetres) continue;
       final match = _Match(s, projection);
       if (best == null || _compareMatches(match, best, features) < 0) {
         best = match;
@@ -334,13 +332,13 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
     }
 
     nearestBuckets.update(
-      best == null ? '>10 m' : _bucket(best.projection.distance, radiusMetres),
+      best == null ? '>10 m' : _bucket(best.projection.distance),
       (v) => v + 1,
     );
     interiorBuckets.update(
       bestInterior == null
           ? '>10 m'
-          : _bucket(bestInterior.projection.distance, radiusMetres),
+          : _bucket(bestInterior.projection.distance),
       (v) => v + 1,
     );
 
@@ -374,7 +372,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
         'nearestLongitude': best.projection.lng,
         'nearestLatitude': best.projection.lat,
         'distanceMetres': best.projection.distance,
-        'distanceBucket': _bucket(best.projection.distance, radiusMetres),
+        'distanceBucket': _bucket(best.projection.distance),
         'projectionT': best.projection.t,
         'targetLocation': best.projection.location,
         'sameRoad': source.road == target.road,
@@ -402,6 +400,6 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
     byRoadRelation: relations,
     details: details,
     detailsTruncated: truncated,
-    searchRadiusMetres: radiusMetres,
+    searchRadiusMetres: _searchRadiusMetres,
   );
 }
