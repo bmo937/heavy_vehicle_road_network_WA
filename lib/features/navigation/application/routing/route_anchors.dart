@@ -17,15 +17,16 @@ class AnchorLeg {
     required EdgeGeometry geometry,
     required this.startCoordinate,
     required this.endCoordinate,
-  }) : geometry = geometry,
-       coversWholeEdge = startOffset <= 0 && endOffset >= geometry.lengthMetres,
-       measuredMetres = _measure(
-         geometry,
-         startOffset,
-         startCoordinate,
-         endOffset,
-         endCoordinate,
-       );
+  })  : geometry = geometry,
+        coversWholeEdge =
+            startOffset <= 0 && endOffset >= geometry.lengthMetres,
+        measuredMetres = _measure(
+          geometry,
+          startOffset,
+          startCoordinate,
+          endOffset,
+          endCoordinate,
+        );
 
   final RoadEdge edge;
 

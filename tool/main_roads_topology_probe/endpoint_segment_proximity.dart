@@ -25,23 +25,23 @@ class EndpointSegmentProximity {
     required this.searchRadiusMetres,
   });
 
-  final int eligibleEndpointCount;
-  final int exactSharedEndpointCount;
-  final int withinRadiusCount;
-  final int withoutCandidateWithinRadius;
-  final int candidateSegmentCount;
-  final int segmentComparisonCount;
-  final int indexedSegmentCount;
-  final int oversizedSegmentCount;
-  final int zeroLengthSegmentCount;
-  final int malformedPartCount;
-  final Map<String, int> nearestSegmentDistanceBuckets;
-  final Map<String, int> nearestInteriorDistanceBuckets;
-  final Map<String, int> nearestLocationKinds;
   final Map<String, int> byRoadRelation;
+  final int candidateSegmentCount;
   final List<Map<String, dynamic>> details;
   final bool detailsTruncated;
+  final int eligibleEndpointCount;
+  final int exactSharedEndpointCount;
+  final int indexedSegmentCount;
+  final int malformedPartCount;
+  final Map<String, int> nearestInteriorDistanceBuckets;
+  final Map<String, int> nearestLocationKinds;
+  final Map<String, int> nearestSegmentDistanceBuckets;
+  final int oversizedSegmentCount;
   final double searchRadiusMetres;
+  final int segmentComparisonCount;
+  final int withinRadiusCount;
+  final int withoutCandidateWithinRadius;
+  final int zeroLengthSegmentCount;
 
   Map<String, dynamic> toJson() => {
         'eligibleEndpointCount': eligibleEndpointCount,
@@ -68,39 +68,47 @@ class EndpointSegmentProximity {
 
 class _Endpoint {
   _Endpoint(this.feature, this.part, this.isStart, this.lat, this.lng);
+
   final int feature;
-  final int part;
   final bool isStart;
   final double lat;
   final double lng;
+  final int part;
 }
 
 class _Segment {
   _Segment(this.feature, this.part, this.index, this.a, this.b);
-  final int feature;
-  final int part;
-  final int index;
+
   final SourceCoordinate a;
   final SourceCoordinate b;
+  final int feature;
+  final int index;
+  final int part;
+
   double get minLat => math.min(a.latitude, b.latitude);
+
   double get maxLat => math.max(a.latitude, b.latitude);
+
   double get minLng => math.min(a.longitude, b.longitude);
+
   double get maxLng => math.max(a.longitude, b.longitude);
 }
 
 class _Projection {
   const _Projection(this.distance, this.t, this.lat, this.lng, this.location);
+
   final double distance;
-  final double t;
   final double lat;
   final double lng;
   final String location;
+  final double t;
 }
 
 class _Match {
   const _Match(this.segment, this.projection);
-  final _Segment segment;
+
   final _Projection projection;
+  final _Segment segment;
 }
 
 Map<String, int> _distanceBuckets() => {
@@ -151,15 +159,28 @@ _Projection _project(_Endpoint p, _Segment s) {
   );
 }
 
-int _compareMatches(_Match a, _Match b, List<MainRoadsNetworkSegment> features) {
-  final distance = a.projection.distance.compareTo(b.projection.distance);
-  if (distance != 0) return distance;
+int _compareMatches(
+  _Match a,
+  _Match b,
+  List<MainRoadsNetworkSegment> features,
+) {
+  const distanceTieToleranceMetres = 1e-9;
+
+  final distanceDelta = a.projection.distance - b.projection.distance;
+
+  if (distanceDelta.abs() > distanceTieToleranceMetres) {
+    return distanceDelta < 0 ? -1 : 1;
+  }
+
   final globalId = features[a.segment.feature]
       .globalId
       .compareTo(features[b.segment.feature].globalId);
+
   if (globalId != 0) return globalId;
+
   final part = a.segment.part.compareTo(b.segment.part);
   if (part != 0) return part;
+
   return a.segment.index.compareTo(b.segment.index);
 }
 

@@ -73,11 +73,12 @@ class MainRoadsNavigationDataSource implements NavigationDataSource {
 
   Future<MainRoadsFeatureCollectionLoadResult> _load(
     NavigationSourceLayer layer,
-  ) => loader.loadFeatureCollection(
-    layerId: layer.layerId,
-    layerName: layer.layerName,
-    geometryType: layer.kind.geometryType,
-  );
+  ) =>
+      loader.loadFeatureCollection(
+        layerId: layer.layerId,
+        layerName: layer.layerName,
+        geometryType: layer.kind.geometryType,
+      );
 
   NavigationNetworkLayers _layersFor(TandemDriveNetwork network) {
     final layers = catalogue.layersFor(network);

@@ -17,7 +17,8 @@ class _Adapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async => handler(options);
+  ) async =>
+      handler(options);
 
   @override
   void close({bool force = false}) {}
@@ -33,36 +34,36 @@ ResponseBody _json(Object value, {int statusCode = 200}) =>
     );
 
 Map<String, dynamic> _bridge(int layerId, int network, String structure) => {
-  'type': 'Feature',
-  'properties': {
-    'GlobalID': 'bridge-$layerId',
-    'OBJECTID': layerId,
-    'NETWORK': network,
-    'STR_NO': structure,
-    'CONDITION': 'Retain source wording',
-    'ROAD': 'H001',
-  },
-  'geometry': {
-    'type': 'Point',
-    'coordinates': [115.0, -32.0],
-  },
-};
+      'type': 'Feature',
+      'properties': {
+        'GlobalID': 'bridge-$layerId',
+        'OBJECTID': layerId,
+        'NETWORK': network,
+        'STR_NO': structure,
+        'CONDITION': 'Retain source wording',
+        'ROAD': 'H001',
+      },
+      'geometry': {
+        'type': 'Point',
+        'coordinates': [115.0, -32.0],
+      },
+    };
 
 Map<String, dynamic> _intersection(int layerId, int network) => {
-  'type': 'Feature',
-  'properties': {
-    'GlobalID': 'intersection-$layerId',
-    'OBJECTID': layerId,
-    'NETWORK': network,
-    'NO_NODE_ID': 123.0,
-    'NODE_NAME': 'Test junction',
-    'CONDITION': 'No left turn',
-  },
-  'geometry': {
-    'type': 'Point',
-    'coordinates': [116.0, -33.0],
-  },
-};
+      'type': 'Feature',
+      'properties': {
+        'GlobalID': 'intersection-$layerId',
+        'OBJECTID': layerId,
+        'NETWORK': network,
+        'NO_NODE_ID': 123.0,
+        'NODE_NAME': 'Test junction',
+        'CONDITION': 'No left turn',
+      },
+      'geometry': {
+        'type': 'Point',
+        'coordinates': [116.0, -33.0],
+      },
+    };
 
 class _Transport {
   _Transport({

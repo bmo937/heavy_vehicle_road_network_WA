@@ -112,9 +112,9 @@ void main() {
     service.featureCounts[layers3.intersections.layerId] = 5;
     service.failure = (uri) =>
         uri.pathSegments.contains('${layers3.intersections.layerId}') &&
-            uri.queryParameters['resultOffset'] == '2'
-        ? 500
-        : null;
+                uri.queryParameters['resultOffset'] == '2'
+            ? 500
+            : null;
     await expectLater(
       buildSource(
         service,

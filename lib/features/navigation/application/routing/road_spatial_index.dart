@@ -212,15 +212,16 @@ class RoadSpatialIndex {
       final geometry = _geometries[edgeIndex];
       final longitudeMatches =
           geometry.maxLongitude - geometry.minLongitude > 180 ||
-          longitudeRanges.any(
-            (range) =>
-                geometry.maxLongitude >= range.$1 - padding &&
-                geometry.minLongitude <= range.$2 + padding,
-          );
+              longitudeRanges.any(
+                (range) =>
+                    geometry.maxLongitude >= range.$1 - padding &&
+                    geometry.minLongitude <= range.$2 + padding,
+              );
       return longitudeMatches &&
           geometry.maxLatitude >= point.latitude - dLat - padding &&
           geometry.minLatitude <= point.latitude + dLat + padding;
-    }).toList()..sort());
+    }).toList()
+      ..sort());
   }
 
   static List<(double, double)> _longitudeRanges(
@@ -244,12 +245,12 @@ class RoadSpatialIndex {
   int _cell(double degrees) => (degrees / cellSizeDegrees).floor();
 
   static bool _isFinite(EdgeGeometry geometry) => geometry.coordinates.every(
-    (c) =>
-        c.latitude.isFinite &&
-        c.longitude.isFinite &&
-        c.latitude.abs() <= 90 &&
-        c.longitude.abs() <= 180,
-  );
+        (c) =>
+            c.latitude.isFinite &&
+            c.longitude.isFinite &&
+            c.latitude.abs() <= 90 &&
+            c.longitude.abs() <= 180,
+      );
 
   /// Walks the grid along the segment, checking neighboring cells for
   /// boundary and corner touches despite rounding.
@@ -336,12 +337,10 @@ class RoadSpatialIndex {
         }
       }
       if (x == endX && y == endY) break;
-      final tx = x == endX
-          ? double.infinity
-          : ((stepX > 0 ? x + 1 : x) - x0) / dx;
-      final ty = y == endY
-          ? double.infinity
-          : ((stepY > 0 ? y + 1 : y) - y0) / dy;
+      final tx =
+          x == endX ? double.infinity : ((stepX > 0 ? x + 1 : x) - x0) / dx;
+      final ty =
+          y == endY ? double.infinity : ((stepY > 0 ? y + 1 : y) - y0) / dy;
       if (tx <= ty) {
         x += stepX;
       } else {

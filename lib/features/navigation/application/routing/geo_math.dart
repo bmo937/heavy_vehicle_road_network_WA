@@ -20,8 +20,7 @@ double haversineMetres(SourceCoordinate a, SourceCoordinate b) {
     longitudeDifference += 360;
   }
   final deltaLongitude = longitudeDifference * math.pi / 180;
-  final value =
-      math.pow(math.sin(deltaLat / 2), 2) +
+  final value = math.pow(math.sin(deltaLat / 2), 2) +
       math.cos(lat1) *
           math.cos(lat2) *
           math.pow(math.sin(deltaLongitude / 2), 2);

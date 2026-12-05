@@ -42,7 +42,8 @@ String enrichTopologyReportWithEndpointSegmentProximity(
       '| Endpoints without a foreign-segment candidate within radius | '
       '${proximity['endpointsWithoutCandidateWithinRadius']} |',
     )
-    ..writeln('| Indexed finite segments | ${proximity['indexedSegmentCount']} |')
+    ..writeln(
+        '| Indexed finite segments | ${proximity['indexedSegmentCount']} |')
     ..writeln(
       '| Oversized fallback segments | ${proximity['oversizedSegmentCount']} |',
     )

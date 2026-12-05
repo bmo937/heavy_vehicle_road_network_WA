@@ -54,8 +54,12 @@ class TandemDriveBridge {
 }
 
 class TandemDriveIntersectionRestriction {
-  TandemDriveIntersectionRestriction._(this.nodeId, this.location,
-      this.condition, this.applicability, Iterable<TandemDriveConstraintSource> sources)
+  TandemDriveIntersectionRestriction._(
+      this.nodeId,
+      this.location,
+      this.condition,
+      this.applicability,
+      Iterable<TandemDriveConstraintSource> sources)
       : sources = List.unmodifiable(sources);
 
   final String nodeId;
@@ -113,8 +117,16 @@ class TandemDriveConstraintCompiler {
       final id = _identifier(record.properties['STR_NO'], 'STR_NO');
       final group = bridgeGroups.putIfAbsent(id, () => _Group(record));
       group.add(record, const [
-        'ROAD', 'ROAD_NAME', 'START_SLK', 'START_TRUE_DIST', 'STR_NAME',
-        'CROSSING_NAME', 'ROUTE_NE_ID', 'CONDITION', 'LONGITUDE', 'LATITUDE',
+        'ROAD',
+        'ROAD_NAME',
+        'START_SLK',
+        'START_TRUE_DIST',
+        'STR_NAME',
+        'CROSSING_NAME',
+        'ROUTE_NE_ID',
+        'CONDITION',
+        'LONGITUDE',
+        'LATITUDE',
       ]);
     }
     for (final record in _records(intersectionBatches, 'intersection')) {
@@ -123,13 +135,15 @@ class TandemDriveConstraintCompiler {
       final previous = nodes[id];
       if (previous != null) {
         _checkConsistent(previous, record, const [
-          'NODE_NAME', 'NODE_DESCR', 'NODE_TYPE',
+          'NODE_NAME',
+          'NODE_DESCR',
+          'NODE_TYPE',
         ]);
       } else {
         nodes[id] = record;
       }
-      final group = restrictionGroups.putIfAbsent(
-          (id, condition), () => _Group(record));
+      final group =
+          restrictionGroups.putIfAbsent((id, condition), () => _Group(record));
       group.add(record, const ['NODE_NAME', 'NODE_DESCR', 'NODE_TYPE']);
     }
 
@@ -137,15 +151,21 @@ class TandemDriveConstraintCompiler {
       bridgeGroups.entries.map((entry) {
         final group = entry.value;
         return TandemDriveBridge._(
-          entry.key, group.first.location, _condition(group.first.properties),
-          group.interval, group.sources,
+          entry.key,
+          group.first.location,
+          _condition(group.first.properties),
+          group.interval,
+          group.sources,
         );
       }),
       restrictionGroups.entries.map((entry) {
         final group = entry.value;
         return TandemDriveIntersectionRestriction._(
-          entry.key.$1, group.first.location, entry.key.$2,
-          group.interval, group.sources,
+          entry.key.$1,
+          group.first.location,
+          entry.key.$2,
+          group.interval,
+          group.sources,
         );
       }),
       [
@@ -166,7 +186,8 @@ Iterable<_Record> _records(
     byNetwork[batch.network.number] = batch;
   }
   if (byNetwork.length != 10) {
-    throw FormatException('Complete $kind batches for networks 1..10 are required');
+    throw FormatException(
+        'Complete $kind batches for networks 1..10 are required');
   }
   for (var network = 1; network <= 10; network++) {
     final batch = byNetwork[network]!;
@@ -186,19 +207,20 @@ Iterable<_Record> _records(
     final collection = batch.featureCollection;
     if (collection['type'] != 'FeatureCollection' ||
         collection['features'] is! List) {
-      throw FormatException('Invalid $kind FeatureCollection for network $network');
+      throw FormatException(
+          'Invalid $kind FeatureCollection for network $network');
     }
     final seenIds = <String>{};
     for (final raw in collection['features'] as List) {
       final feature = _freeze(raw);
-      if (feature is! Map<String, dynamic> || feature['type'] != 'Feature' ||
+      if (feature is! Map<String, dynamic> ||
+          feature['type'] != 'Feature' ||
           feature['properties'] is! Map<String, dynamic>) {
         throw FormatException('Invalid $kind feature for network $network');
       }
       final properties = feature['properties'] as Map<String, dynamic>;
       final declaredNetwork = properties['NETWORK'];
-      if (declaredNetwork is num &&
-          declaredNetwork != network) {
+      if (declaredNetwork is num && declaredNetwork != network) {
         throw FormatException('Conflicting NETWORK in $kind feature');
       }
       if (declaredNetwork is String) {
@@ -216,19 +238,25 @@ Iterable<_Record> _records(
         throw FormatException('Invalid NETWORK in $kind feature');
       }
       final geometry = feature['geometry'];
-      if (geometry is! Map<String, dynamic> || geometry['type'] != 'Point' ||
+      if (geometry is! Map<String, dynamic> ||
+          geometry['type'] != 'Point' ||
           geometry['coordinates'] is! List) {
         throw FormatException('Invalid $kind point geometry');
       }
       final coordinates = geometry['coordinates'] as List;
-      if (coordinates.length < 2 || coordinates.length > 3 ||
+      if (coordinates.length < 2 ||
+          coordinates.length > 3 ||
           coordinates.any((value) => value is! num || !value.isFinite)) {
         throw FormatException('Invalid $kind point coordinates');
       }
       final lon = (coordinates[0] as num).toDouble();
       final lat = (coordinates[1] as num).toDouble();
-      if (!lon.isFinite || !lat.isFinite ||
-          lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+      if (!lon.isFinite ||
+          !lat.isFinite ||
+          lon < -180 ||
+          lon > 180 ||
+          lat < -90 ||
+          lat > 90) {
         throw FormatException('Invalid $kind point coordinates');
       }
       final globalId = _identifier(properties['GlobalID'], 'GlobalID');
@@ -241,7 +269,8 @@ Iterable<_Record> _records(
         SourceCoordinate(latitude: lat, longitude: lon),
         coordinates,
         TandemDriveConstraintSource._(
-          network: batch.network, sourceContract: batch.sourceContract,
+          network: batch.network,
+          sourceContract: batch.sourceContract,
           feature: feature,
         ),
       );
@@ -268,8 +297,10 @@ Object? _freeze(Object? value) {
 String _identifier(Object? value, String field) {
   if (value is String && value.trim().isNotEmpty) return value;
   if (value is int) return value.toString();
-  if (value is double && value.isFinite &&
-      value.abs() <= 9007199254740991 && value == value.truncateToDouble()) {
+  if (value is double &&
+      value.isFinite &&
+      value.abs() <= 9007199254740991 &&
+      value == value.truncateToDouble()) {
     return value.toInt().toString();
   }
   throw FormatException('Missing or invalid $field');
@@ -300,7 +331,8 @@ class _Group {
   void add(_Record record, List<String> fields) {
     _checkConsistent(first, record, fields);
     if (!networks.add(record.source.network.number)) {
-      throw FormatException('Duplicate constraint in network ${record.source.network.number}');
+      throw FormatException(
+          'Duplicate constraint in network ${record.source.network.number}');
     }
     sources.add(record.source);
   }

@@ -37,10 +37,10 @@ void main() {
   setUpAll(() => engine = RoutingEngine(graph));
 
   RouteRequest request({RoutingPolicy? policy}) => RouteRequest(
-    start: east(30.2, 0.1773),
-    destination: east(40.3, 0.2621),
-    policy: policy ?? const DistanceRoutingPolicy(),
-  );
+        start: east(30.2, 0.1773),
+        destination: east(40.3, 0.2621),
+        policy: policy ?? const DistanceRoutingPolicy(),
+      );
 
   test('graph is substantially larger than a unit-test toy', () {
     expect(graph.edges.length, greaterThan(39000));

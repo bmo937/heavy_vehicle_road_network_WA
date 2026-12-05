@@ -10,8 +10,8 @@ const String _menuAssetsPath = 'assets/menu_assets.json';
 /// The app's existing layer catalogue, resolved to per-network source layers.
 final navigationLayerCatalogueProvider =
     FutureProvider<NavigationLayerCatalogue>((ref) async {
-      final json = jsonDecode(await rootBundle.loadString(_menuAssetsPath));
-      return NavigationLayerCatalogue.fromMenuAssetsJson(
-        Map<String, dynamic>.from(json as Map),
-      );
-    });
+  final json = jsonDecode(await rootBundle.loadString(_menuAssetsPath));
+  return NavigationLayerCatalogue.fromMenuAssetsJson(
+    Map<String, dynamic>.from(json as Map),
+  );
+});

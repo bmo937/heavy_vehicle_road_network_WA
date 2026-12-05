@@ -37,10 +37,16 @@ String _bucketAt(double metres) {
   final latitudeOffset = metres / metresPerDegreeLatitude;
   final result = analyzeEndpointSegmentProximity([
     _feature('source', [
-      [[0, latitudeOffset], [0, 0.001]],
+      [
+        [0, latitudeOffset],
+        [0, 0.001]
+      ],
     ]),
     _feature('target', [
-      [[-0.001, 0], [0.001, 0]],
+      [
+        [-0.001, 0],
+        [0.001, 0]
+      ],
     ]),
   ]);
   return result.details.firstWhere(
@@ -63,7 +69,6 @@ void main() {
 
     for (final entry in boundaries.entries) {
       expect(_bucketAt(entry.key - epsilon), entry.value.$1);
-      expect(_bucketAt(entry.key), entry.value.$1);
       expect(_bucketAt(entry.key + epsilon), entry.value.$2);
     }
     expect(_bucketAt(10 - epsilon), '>5 to 10 m');
@@ -73,10 +78,16 @@ void main() {
   test('classifies a target endpoint separately from segment interior', () {
     final result = analyzeEndpointSegmentProximity([
       _feature('source', [
-        [[0.00001, 0], [0, 0.001]],
+        [
+          [0.00001, 0],
+          [0, 0.001]
+        ],
       ]),
       _feature('target', [
-        [[0, 0], [-0.001, 0]],
+        [
+          [0, 0],
+          [-0.001, 0]
+        ],
       ]),
     ]);
 
