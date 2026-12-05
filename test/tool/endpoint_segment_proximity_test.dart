@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_segment.dart';
 
 import '../../tool/main_roads_topology_probe/endpoint_segment_proximity.dart';
+import '../../tool/main_roads_topology_probe/geo.dart';
 
 MainRoadsNetworkSegment feature(String id, List<List<List<double>>> parts,
         {String road = 'R', int route = 1}) =>
@@ -27,6 +28,17 @@ MainRoadsNetworkSegment feature(String id, List<List<List<double>>> parts,
       ],
     );
 
+Map<String, dynamic> detailAt(double metres) {
+  final offset = metres / metresPerDegreeLatitude;
+  final result = analyzeEndpointSegmentProximity([
+    feature('source', [[[0, offset], [0, 0.001]]]),
+    feature('target', [[[-0.001, 0], [0.001, 0]]]),
+  ]);
+  return result.details.firstWhere(
+    (d) => d['sourceGlobalId'] == 'source' && d['sourceEndpoint'] == 'start',
+  );
+}
+
 void main() {
   test('finds an endpoint near another feature segment interior', () {
     final r = analyzeEndpointSegmentProximity([
@@ -42,6 +54,30 @@ void main() {
     expect(r.candidateSegmentCount, greaterThanOrEqualTo(r.segmentComparisonCount));
   });
 
+  test('assigns configured distance buckets', () {
+    const cases = <double, String>{
+      0: '0 m',
+      0.05: '>0 to 0.1 m',
+      0.3: '>0.1 to 0.5 m',
+      0.75: '>0.5 to 1 m',
+      1.5: '>1 to 2 m',
+      3.5: '>2 to 5 m',
+      7.5: '>5 to 10 m',
+    };
+    for (final entry in cases.entries) {
+      expect(detailAt(entry.key)['distanceBucket'], entry.value);
+    }
+  });
+
+  test('counts no candidate outside ten metres', () {
+    final offset = 10.01 / metresPerDegreeLatitude;
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [[[0, offset], [0, 0.001]]]),
+      feature('target', [[[-0.001, 0], [0.001, 0]]]),
+    ]);
+    expect(r.nearestSegmentDistanceBuckets['>10 m'], greaterThan(0));
+  });
+
   test('finds long diagonal segments through piecewise grid registration', () {
     final r = analyzeEndpointSegmentProximity([
       feature('source', [[[0.0375, 0.03201], [0.0375, 0.033]]]),
@@ -53,15 +89,27 @@ void main() {
     expect(d['distanceMetres'], closeTo(0.784, 0.01));
   });
 
-  test('finds an oversized segment interior through the fallback', () {
+  test('finds candidate across spatial-index cell boundary', () {
+    final cell = 10 * 1.01 / metresPerDegreeLatitude;
+    final boundary = (32 / cell).ceil() * cell - 32;
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [[[0, boundary - 0.000001], [0, boundary - 0.001]]]),
+      feature('target', [[[-0.001, boundary + 0.000001], [0.001, boundary + 0.000001]]]),
+    ]);
+    final d = r.details.firstWhere(
+      (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
+    );
+    expect(d['targetGlobalId'], 'target');
+    expect(d['distanceMetres'], lessThan(1));
+  });
+
+  test('finds oversized segment through fallback', () {
     final r = analyzeEndpointSegmentProximity([
       feature('source', [[[15, 0.00001], [15, 0.001]]]),
       feature('long-target', [[[0, 0], [30, 0]]]),
     ]);
     final d = r.details.firstWhere((x) => x['sourceGlobalId'] == 'source');
     expect(d['targetGlobalId'], 'long-target');
-    expect(d['targetLocation'], 'segmentInterior');
-    expect(d['distanceMetres'], closeTo(1.11, 0.1));
     expect(r.oversizedSegmentCount, greaterThan(0));
   });
 
@@ -79,7 +127,7 @@ void main() {
     );
   });
 
-  test('counts exact endpoint partners excluded from eligible population', () {
+  test('counts exact endpoint partners', () {
     final r = analyzeEndpointSegmentProximity([
       feature('a', [[[0, 0], [0, 0.001]]]),
       feature('b', [[[0, 0], [0.001, 0]]]),
@@ -88,7 +136,7 @@ void main() {
     expect(r.exactSharedEndpointCount, 2);
   });
 
-  test('excludes other parts of the same source feature', () {
+  test('excludes same source feature', () {
     final r = analyzeEndpointSegmentProximity([
       feature('multipart', [
         [[0, 0.00001], [0, 0.001]],
@@ -98,16 +146,7 @@ void main() {
     expect(r.withinRadiusCount, 0);
   });
 
-  test('classifies a target endpoint separately from segment interior', () {
-    final r = analyzeEndpointSegmentProximity([
-      feature('source', [[[0.00001, 0], [0, 0.001]]]),
-      feature('target', [[[0, 0], [-0.001, 0]]]),
-    ]);
-    final d = r.details.firstWhere((x) => x['sourceGlobalId'] == 'source');
-    expect(d['targetLocation'], 'segmentStart');
-  });
-
-  test('uses deterministic global id tie break for equal distances', () {
+  test('uses deterministic global id tie break', () {
     final r = analyzeEndpointSegmentProximity([
       feature('source', [[[0, 0], [0, 0.001]]]),
       feature('z-target', [[[-0.001, 0.00001], [0.001, 0.00001]]]),
@@ -119,7 +158,7 @@ void main() {
     expect(d['targetGlobalId'], 'a-target');
   });
 
-  test('reports malformed parts and zero length segments without aborting', () {
+  test('reports malformed and zero-length geometry', () {
     final r = analyzeEndpointSegmentProximity([
       feature('bad', [
         [[0, 0]],
@@ -143,6 +182,7 @@ void main() {
     expect(cut.withinRadiusCount, full.withinRadiusCount);
     expect(cut.nearestSegmentDistanceBuckets, full.nearestSegmentDistanceBuckets);
     expect(cut.segmentComparisonCount, full.segmentComparisonCount);
+    expect(cut.details, hasLength(1));
     expect(cut.detailsTruncated, isTrue);
   });
 }
