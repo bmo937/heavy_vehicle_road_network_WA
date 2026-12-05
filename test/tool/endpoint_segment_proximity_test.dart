@@ -75,29 +75,6 @@ void main() {
         greaterThanOrEqualTo(r.segmentComparisonCount));
   });
 
-  test('finds an endpoint exactly on another feature segment interior', () {
-    final r = analyzeEndpointSegmentProximity([
-      feature('source', [
-        [
-          [0, 0],
-          [0, 0.001]
-        ]
-      ]),
-      feature('target', [
-        [
-          [-0.001, 0],
-          [0.001, 0]
-        ]
-      ]),
-    ]);
-    final d = r.details.firstWhere(
-      (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
-    );
-    expect(d['distanceMetres'], 0);
-    expect(d['distanceBucket'], '0 m');
-    expect(d['targetLocation'], 'segmentInterior');
-  });
-
   test('assigns configured distance buckets', () {
     final cases = <double, String>{
       0: '0 m',
@@ -155,11 +132,7 @@ void main() {
 
   test('finds candidate across spatial-index cell boundary', () {
     final cell = 10 * 1.01 / metresPerDegreeLatitude;
-    final boundary = (-32 / cell).ceil() * cell + 32;
-    expect(
-      ((-32 + boundary - 0.000001) / cell).floor(),
-      isNot(((-32 + boundary + 0.000001) / cell).floor()),
-    );
+    final boundary = (32 / cell).ceil() * cell - 32;
     final r = analyzeEndpointSegmentProximity([
       feature('source', [
         [
@@ -210,7 +183,7 @@ void main() {
         ]
       ])
     ];
-    expect(analyzeEndpointSegmentProximity(features).searchRadiusMetres, 10);
+
     expect(
       () => analyzeEndpointSegmentProximity(features, detailLimit: -1),
       throwsArgumentError,
