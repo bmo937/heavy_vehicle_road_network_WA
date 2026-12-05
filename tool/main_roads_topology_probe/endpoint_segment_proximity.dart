@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:roads_map/features/navigation/source/main_roads/main_roads_network_segment.dart';
 
@@ -130,6 +131,41 @@ String _bucket(double d) {
   return bucketForDistance(d, exact: false).label;
 }
 
+// Compare the orientation of the original binary64 coordinates exactly,
+// without turning nearby points into contacts through a distance tolerance.
+bool _exactlyOnSegment(_Endpoint p, _Segment s) {
+  if (p.lat < s.minLat ||
+      p.lat > s.maxLat ||
+      p.lng < s.minLng ||
+      p.lng > s.maxLng) {
+    return false;
+  }
+  final bytes = ByteData(8);
+  (BigInt, int) binary(double value) {
+    bytes.setFloat64(0, value);
+    final high = bytes.getUint32(0);
+    final low = bytes.getUint32(4);
+    final exponent = (high >> 20) & 0x7ff;
+    var mantissa = (BigInt.from(high & 0xfffff) << 32) | BigInt.from(low);
+    if (exponent != 0) mantissa |= BigInt.one << 52;
+    if (high >> 31 != 0) mantissa = -mantissa;
+    return (mantissa, exponent == 0 ? -1074 : exponent - 1075);
+  }
+
+  final values = [
+    binary(p.lng),
+    binary(p.lat),
+    binary(s.a.longitude),
+    binary(s.a.latitude),
+    binary(s.b.longitude),
+    binary(s.b.latitude),
+  ];
+  final exponent = values.map((v) => v.$2).reduce(math.min);
+  final ints = values.map((v) => v.$1 << (v.$2 - exponent)).toList();
+  return (ints[0] - ints[2]) * (ints[5] - ints[3]) ==
+      (ints[1] - ints[3]) * (ints[4] - ints[2]);
+}
+
 _Projection _project(_Endpoint p, _Segment s) {
   final cosLat = math.max(0.05, math.cos(p.lat * math.pi / 180));
   final metresPerLng = metresPerDegreeLatitude * cosLat;
@@ -145,18 +181,33 @@ _Projection _project(_Endpoint p, _Segment s) {
   }
   final rawT = -(ax * dx + ay * dy) / len2;
   final t = rawT.clamp(0.0, 1.0).toDouble();
-  final x = ax + t * dx;
-  final y = ay + t * dy;
-  final location = t == 0
-      ? 'segmentStart'
-      : t == 1
-          ? 'segmentEnd'
-          : 'segmentInterior';
+  final exact = _exactlyOnSegment(p, s);
+  final location = exact
+      ? 'segmentInterior'
+      : t == 0
+          ? 'segmentStart'
+          : t == 1
+              ? 'segmentEnd'
+              : 'segmentInterior';
+  final lat = exact
+      ? p.lat
+      : t == 0
+          ? s.a.latitude
+          : t == 1
+              ? s.b.latitude
+              : s.a.latitude + t * (s.b.latitude - s.a.latitude);
+  final lng = exact
+      ? p.lng
+      : t == 0
+          ? s.a.longitude
+          : t == 1
+              ? s.b.longitude
+              : s.a.longitude + t * (s.b.longitude - s.a.longitude);
   return _Projection(
-    math.sqrt(x * x + y * y),
+    haversineMetres(p.lat, p.lng, lat, lng),
     t,
-    s.a.latitude + t * (s.b.latitude - s.a.latitude),
-    s.a.longitude + t * (s.b.longitude - s.a.longitude),
+    lat,
+    lng,
     location,
   );
 }
@@ -166,13 +217,8 @@ int _compareMatches(
   _Match b,
   List<MainRoadsNetworkSegment> features,
 ) {
-  const distanceTieToleranceMetres = 1e-9;
-
-  final distanceDelta = a.projection.distance - b.projection.distance;
-
-  if (distanceDelta.abs() > distanceTieToleranceMetres) {
-    return distanceDelta < 0 ? -1 : 1;
-  }
+  final distance = a.projection.distance.compareTo(b.projection.distance);
+  if (distance != 0) return distance;
 
   final globalId = features[a.segment.feature]
       .globalId
@@ -303,7 +349,6 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
     final exactFeatures = endpointFeatures[(e.lng, e.lat)]!;
     if (exactFeatures.any((f) => f != e.feature)) {
       exactShared++;
-      continue;
     }
     eligible++;
 
@@ -318,6 +363,10 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
       final s = segments[id];
       if (s.feature == e.feature) continue;
       segmentComparisonCount++;
+      if ((s.a.latitude == e.lat && s.a.longitude == e.lng) ||
+          (s.b.latitude == e.lat && s.b.longitude == e.lng)) {
+        continue;
+      }
       final projection = _project(e, s);
       if (projection.distance > _searchRadiusMetres) continue;
       final match = _Match(s, projection);

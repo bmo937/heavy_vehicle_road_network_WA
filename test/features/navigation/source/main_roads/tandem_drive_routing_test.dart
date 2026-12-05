@@ -9,8 +9,7 @@ import 'package:roads_map/features/navigation/source/main_roads/tandem_drive_net
 import '../../routing/routing_test_support.dart';
 
 void main() {
-  test('road eligibility includes MAX_NETWORK and excludes unknown metadata',
-      () {
+  test('road eligibility includes MAX_NETWORK and excludes unknown metadata', () {
     final f = GraphFixture()
       ..node('A', east(0))
       ..node('B', east(1));
@@ -18,37 +17,23 @@ void main() {
     final request = RouteRequest(start: east(0), destination: east(1));
     const kinds = TraversalKind.values;
     for (final kind in kinds) {
-      final context =
-          TraversalContext(request: request, kind: kind, traversedMetres: 10);
-      expect(
-          TandemDriveRoutingPolicy(TandemDriveNetwork(5))
-              .canTraverse(edge, context),
-          isTrue);
-      expect(
-          TandemDriveRoutingPolicy(TandemDriveNetwork(6))
-              .canTraverse(edge, context),
-          isFalse);
-      expect(
-          TandemDriveRoutingPolicy(TandemDriveNetwork(1))
-              .canTraverse(edge.reversed(id: 'reverse'), context),
-          isTrue);
-      expect(
-          TandemDriveRoutingPolicy(TandemDriveNetwork(1)).canTraverse(
-              const RoadEdge(
-                  id: 'unknown',
-                  fromNodeId: 'A',
-                  toNodeId: 'B',
-                  lengthMetres: 10),
-              context),
-          isFalse);
+      final context = TraversalContext(
+          request: request, kind: kind, traversedMetres: 10);
+      expect(TandemDriveRoutingPolicy(TandemDriveNetwork(5))
+          .canTraverse(edge, context), isTrue);
+      expect(TandemDriveRoutingPolicy(TandemDriveNetwork(6))
+          .canTraverse(edge, context), isFalse);
+      expect(TandemDriveRoutingPolicy(TandemDriveNetwork(1))
+          .canTraverse(edge.reversed(id: 'reverse'), context), isTrue);
+      expect(TandemDriveRoutingPolicy(TandemDriveNetwork(1)).canTraverse(
+        const RoadEdge(id: 'unknown', fromNodeId: 'A', toNodeId: 'B',
+            lengthMetres: 10), context), isFalse);
     }
     final bad = f.road('bad', 'A', 'B', maxNetwork: 11);
     final context = TraversalContext(
         request: request, kind: TraversalKind.fullEdge, traversedMetres: 10);
-    expect(
-        TandemDriveRoutingPolicy(TandemDriveNetwork(10))
-            .canTraverse(bad, context),
-        isFalse);
+    expect(TandemDriveRoutingPolicy(TandemDriveNetwork(10))
+        .canTraverse(bad, context), isFalse);
   });
 
   test('routing uses eligible alternative and preserves distance default', () {
@@ -63,15 +48,9 @@ void main() {
       ..road('ad', 'A', 'D', maxNetwork: 10)
       ..road('dc', 'D', 'C', maxNetwork: 10);
     final engine = RoutingEngine(f.build());
-    List<String> routeIds(RoutingPolicy policy) => engine
-        .route(RouteRequest(
-          start: east(0),
-          destination: east(2),
-          policy: policy,
-        ))
-        .edges
-        .map((edge) => edge.id)
-        .toList();
+    List<String> routeIds(RoutingPolicy policy) => engine.route(RouteRequest(
+      start: east(0), destination: east(2), policy: policy,
+    )).edges.map((edge) => edge.id).toList();
     expect(routeIds(TandemDriveRoutingPolicy(TandemDriveNetwork(4))),
         ['ab', 'bc']);
     expect(routeIds(TandemDriveRoutingPolicy(TandemDriveNetwork(5))),
@@ -87,23 +66,15 @@ void main() {
     final engine = RoutingEngine(f.build());
     expect(
       () => engine.route(RouteRequest(
-        start: east(0.25),
-        destination: east(0.75),
+        start: east(0.25), destination: east(0.75),
         policy: TandemDriveRoutingPolicy(TandemDriveNetwork(3)),
       )),
       throwsA(isA<RouteFailureException>().having(
           (e) => e.reason, 'reason', RouteFailureReason.noTraversablePath)),
     );
-    expect(
-        engine
-            .route(RouteRequest(
-              start: east(0.25),
-              destination: east(0.75),
-              policy: TandemDriveRoutingPolicy(TandemDriveNetwork(2)),
-            ))
-            .edges
-            .single
-            .id,
-        'ab');
+    expect(engine.route(RouteRequest(
+      start: east(0.25), destination: east(0.75),
+      policy: TandemDriveRoutingPolicy(TandemDriveNetwork(2)),
+    )).edges.single.id, 'ab');
   });
 }

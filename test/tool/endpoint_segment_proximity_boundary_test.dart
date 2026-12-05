@@ -69,10 +69,12 @@ void main() {
 
     for (final entry in boundaries.entries) {
       expect(_bucketAt(entry.key - epsilon), entry.value.$1);
+      expect(bucketForDistance(entry.key, exact: false).label, entry.value.$1);
       expect(_bucketAt(entry.key + epsilon), entry.value.$2);
     }
     expect(_bucketAt(10 - epsilon), '>5 to 10 m');
-    expect(_bucketAt(10), '>5 to 10 m');
+    expect(bucketForDistance(10, exact: false).label, '>5 to 10 m');
+    expect(bucketForDistance(10 + epsilon, exact: false).label, '>10 m');
   });
 
   test('classifies a target endpoint separately from segment interior', () {

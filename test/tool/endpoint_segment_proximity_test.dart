@@ -70,9 +70,44 @@ void main() {
     expect(d['targetLocation'], 'segmentInterior');
     expect(d['distanceMetres'], closeTo(1.11, 0.1));
     expect(d['distanceBucket'], '>1 to 2 m');
+    expect(
+      d['distanceMetres'],
+      haversineMetres(d['sourceLatitude'], d['sourceLongitude'],
+          d['nearestLatitude'], d['nearestLongitude']),
+    );
     expect(r.segmentComparisonCount, greaterThan(0));
     expect(r.candidateSegmentCount,
         greaterThanOrEqualTo(r.segmentComparisonCount));
+  });
+
+  test('classifies exact sloped segment-interior contact', () {
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [
+        [
+          [0, 0],
+          [0, 0.001]
+        ]
+      ]),
+      feature('target', [
+        [
+          [-0.0009765625, -0.00048828125],
+          [0.001953125, 0.0009765625]
+        ]
+      ]),
+    ]);
+    final d = r.details.firstWhere(
+      (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
+    );
+    expect(d['distanceMetres'], 0);
+    expect(d['distanceBucket'], '0 m');
+    expect(d['targetLocation'], 'segmentInterior');
+  });
+
+  test('classifies exact horizontal segment-interior contact', () {
+    final d = detailAt(0);
+    expect(d['distanceMetres'], 0);
+    expect(d['distanceBucket'], '0 m');
+    expect(d['targetLocation'], 'segmentInterior');
   });
 
   test('assigns configured distance buckets', () {
@@ -132,7 +167,9 @@ void main() {
 
   test('finds candidate across spatial-index cell boundary', () {
     final cell = 10 * 1.01 / metresPerDegreeLatitude;
-    final boundary = (32 / cell).ceil() * cell - 32;
+    final boundary = (-32 / cell).ceil() * cell + 32;
+    expect(((-32 + boundary - 0.000001) / cell).floor() + 1,
+        ((-32 + boundary + 0.000001) / cell).floor());
     final r = analyzeEndpointSegmentProximity([
       feature('source', [
         [
@@ -205,8 +242,64 @@ void main() {
         ]
       ]),
     ]);
-    expect(r.eligibleEndpointCount, 2);
+    expect(r.eligibleEndpointCount, 4);
     expect(r.exactSharedEndpointCount, 2);
+    expect(r.withinRadiusCount, 0);
+  });
+
+  test('searches shared endpoints against other segment interiors', () {
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [
+        [
+          [0, 0],
+          [0, 0.001]
+        ]
+      ]),
+      feature('shared', [
+        [
+          [0, 0],
+          [0.001, 0.001]
+        ]
+      ]),
+      feature('interior', [
+        [
+          [-0.001, 0],
+          [0.001, 0]
+        ]
+      ]),
+    ]);
+    final d = r.details.firstWhere(
+      (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
+    );
+    expect(r.exactSharedEndpointCount, 2);
+    expect(d['targetGlobalId'], 'interior');
+    expect(d['distanceMetres'], 0);
+    expect(d['distanceBucket'], '0 m');
+    expect(d['targetLocation'], 'segmentInterior');
+  });
+
+  test('excludes represented internal vertex contacts', () {
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [
+        [
+          [0, 0],
+          [0, 0.001]
+        ]
+      ]),
+      feature('vertex', [
+        [
+          [-0.001, 0],
+          [0, 0],
+          [0.001, 0]
+        ]
+      ]),
+    ]);
+    expect(
+      r.details.where((d) =>
+          d['sourceGlobalId'] == 'source' && d['sourceEndpoint'] == 'start'),
+      isEmpty,
+    );
+    expect(r.withinRadiusCount, 0);
   });
 
   test('excludes same source feature', () {
@@ -241,8 +334,8 @@ void main() {
       ]),
       feature('a-target', [
         [
-          [-0.001, -0.00001],
-          [0.001, -0.00001]
+          [-0.001, 0.00001],
+          [0.001, 0.00001]
         ]
       ]),
     ]);
@@ -250,6 +343,33 @@ void main() {
       (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
     );
     expect(d['targetGlobalId'], 'a-target');
+  });
+
+  test('orders distinct haversine distances before global id', () {
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [
+        [
+          [0, 0],
+          [0, -0.001]
+        ]
+      ]),
+      feature('z-nearer', [
+        [
+          [-0.001, 0.00001],
+          [0.001, 0.00001]
+        ]
+      ]),
+      feature('a-farther', [
+        [
+          [-0.001, 0.000010000000007],
+          [0.001, 0.000010000000007]
+        ]
+      ]),
+    ]);
+    final d = r.details.firstWhere(
+      (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
+    );
+    expect(d['targetGlobalId'], 'z-nearer');
   });
 
   test('reports malformed and zero-length geometry', () {

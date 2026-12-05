@@ -21,42 +21,42 @@ NavigationLayerCatalogue loadRealCatalogue() =>
     );
 
 Map<String, dynamic> roadFeature(int objectId) => {
-      'type': 'Feature',
-      'properties': {
-        'GlobalID': 'road-$objectId',
-        'OBJECTID': objectId,
-        'ROAD': 'H001',
-        'ROAD_NAME': 'Test Road',
-        'ROUTE_NE_ID': 100 + objectId,
-        'START_SLK': 0.0,
-        'END_SLK': 1.0,
-        'START_TRUE_DIST': 0.0,
-        'END_TRUE_DIST': 1.0,
-        'NETWORK_TYPE': 'State Road',
-        'NETWORK_CATEGORY': 'Network 1',
-        'MAX_NETWORK': 1,
-      },
-      'geometry': {
-        'type': 'LineString',
-        'coordinates': [
-          [115.0 + objectId, -32.0],
-          [115.1 + objectId, -32.1],
-        ],
-      },
-    };
+  'type': 'Feature',
+  'properties': {
+    'GlobalID': 'road-$objectId',
+    'OBJECTID': objectId,
+    'ROAD': 'H001',
+    'ROAD_NAME': 'Test Road',
+    'ROUTE_NE_ID': 100 + objectId,
+    'START_SLK': 0.0,
+    'END_SLK': 1.0,
+    'START_TRUE_DIST': 0.0,
+    'END_TRUE_DIST': 1.0,
+    'NETWORK_TYPE': 'State Road',
+    'NETWORK_CATEGORY': 'Network 1',
+    'MAX_NETWORK': 1,
+  },
+  'geometry': {
+    'type': 'LineString',
+    'coordinates': [
+      [115.0 + objectId, -32.0],
+      [115.1 + objectId, -32.1],
+    ],
+  },
+};
 
 Map<String, dynamic> sourceFeature(int layerId, int objectId) => {
-      'type': 'Feature',
-      'properties': {
-        'GlobalID': 'layer-$layerId-$objectId',
-        'OBJECTID': objectId,
-        'CONDITION': 'raw $layerId',
-      },
-      'geometry': {
-        'type': 'Point',
-        'coordinates': [115.0, -32.0],
-      },
-    };
+  'type': 'Feature',
+  'properties': {
+    'GlobalID': 'layer-$layerId-$objectId',
+    'OBJECTID': objectId,
+    'CONDITION': 'raw $layerId',
+  },
+  'geometry': {
+    'type': 'Point',
+    'coordinates': [115.0, -32.0],
+  },
+};
 
 /// An in-memory ArcGIS MapServer for every catalogued layer and layer 78.
 class FakeMainRoadsService implements HttpClientAdapter {
@@ -112,8 +112,8 @@ class FakeMainRoadsService implements HttpClientAdapter {
 
   Map<String, dynamic> _feature(int layerId, int objectId) =>
       layerId == mainRoadsNetworkLayerId
-          ? roadFeature(objectId)
-          : sourceFeature(layerId, objectId);
+      ? roadFeature(objectId)
+      : sourceFeature(layerId, objectId);
 
   @override
   Future<ResponseBody> fetch(
@@ -184,19 +184,18 @@ MainRoadsNavigationDataSource buildSource(
   NavigationLayerCatalogue catalogue, {
   int pageSize = 1000,
   String? datumTransformation,
-}) =>
-    MainRoadsNavigationDataSource(
-      loader: MainRoadsNetworkLoader(
-        client: MainRoadsNetworkClient(
-          dio: Dio(BaseOptions(responseType: ResponseType.plain))
-            ..httpClientAdapter = service,
-        ),
-        pageSize: pageSize,
-        interPageDelay: Duration.zero,
-        datumTransformation: datumTransformation,
-      ),
-      catalogue: catalogue,
-    );
+}) => MainRoadsNavigationDataSource(
+  loader: MainRoadsNetworkLoader(
+    client: MainRoadsNetworkClient(
+      dio: Dio(BaseOptions(responseType: ResponseType.plain))
+        ..httpClientAdapter = service,
+    ),
+    pageSize: pageSize,
+    interPageDelay: Duration.zero,
+    datumTransformation: datumTransformation,
+  ),
+  catalogue: catalogue,
+);
 
 MainRoadsNetworkSourceContract fakeContract(int layerId, String name) =>
     MainRoadsNetworkSourceContract(
@@ -230,7 +229,7 @@ class ControlledSource implements NavigationDataSource {
   final MainRoadsNavigationDataSource inner;
   final List<Completer<MainRoadsNetworkLoadResult>> roadCalls = [];
   final List<({int network, Completer<NavigationConstraintSources> done})>
-      sourceCalls = [];
+  sourceCalls = [];
 
   @override
   NavigationNetworkKey keyFor(TandemDriveNetwork network) =>

@@ -42,7 +42,8 @@ class SnappedRoadPosition {
       edgeLengthMetres == 0 ? 0 : distanceAlongEdgeMetres / edgeLengthMetres;
 
   @override
-  String toString() => 'SnappedRoadPosition(${edge.id} '
+  String toString() =>
+      'SnappedRoadPosition(${edge.id} '
       '@${distanceAlongEdgeMetres.toStringAsFixed(1)}m, '
       'snap ${snapDistanceMetres.toStringAsFixed(1)}m)';
 }

@@ -33,20 +33,22 @@ class EdgeProjection {
 /// straight line between their nodes.
 class EdgeGeometry {
   EdgeGeometry._(this.coordinates, this.cumulativeMetres)
-      : minLatitude = coordinates.map((c) => c.latitude).reduce(math.min),
-        maxLatitude = coordinates.map((c) => c.latitude).reduce(math.max),
-        minLongitude = coordinates.map((c) => c.longitude).reduce(math.min),
-        maxLongitude = coordinates.map((c) => c.longitude).reduce(math.max);
+    : minLatitude = coordinates.map((c) => c.latitude).reduce(math.min),
+      maxLatitude = coordinates.map((c) => c.latitude).reduce(math.max),
+      minLongitude = coordinates.map((c) => c.longitude).reduce(math.min),
+      maxLongitude = coordinates.map((c) => c.longitude).reduce(math.max);
 
   factory EdgeGeometry.forEdge(RoadEdge edge, RoadNode from, RoadNode to) {
-    final coordinates = edge.mainRoadsSource?.geometry ??
+    final coordinates =
+        edge.mainRoadsSource?.geometry ??
         [
           SourceCoordinate(latitude: from.latitude, longitude: from.longitude),
           SourceCoordinate(latitude: to.latitude, longitude: to.longitude),
         ];
     final cumulative = List<double>.filled(coordinates.length, 0);
     for (var i = 1; i < coordinates.length; i++) {
-      cumulative[i] = cumulative[i - 1] +
+      cumulative[i] =
+          cumulative[i - 1] +
           haversineMetres(coordinates[i - 1], coordinates[i]);
     }
     return EdgeGeometry._(
@@ -94,7 +96,8 @@ class EdgeGeometry {
       final b = coordinates[i + 1];
       final unwrappedBLongitude =
           a.longitude + _shortestLongitudeDelta(a.longitude, b.longitude);
-      final shift = 360 *
+      final shift =
+          360 *
           ((point.longitude - (a.longitude + unwrappedBLongitude) / 2) / 360)
               .round();
       final unwrappedALongitude = a.longitude + shift;

@@ -100,7 +100,7 @@ flutter test tool/graph_visualizer/visualizer_test.dart
 
 Read-only research tooling. Not imported by `lib/`; does not touch the production service URL.
 
-Source: `https://<scrubbed-url-domain>/arcgis/rest/services/OpenData/HVS_Networks_DataPortal/MapServer`
+Source: `https://gisservices.mainroads.wa.gov.au/arcgis/rest/services/OpenData/HVS_Networks_DataPortal/MapServer`
 (not the `HVS_Networks_2_DataPortal` service used by `lib/providers/network_data_service.dart`).
 
 Layers: 78; 29-32; 34-37; 74-77. Attribute-only (`returnGeometry=false`) paginated GET queries, sequential with a short delay.
@@ -146,7 +146,7 @@ service or publish a generated branch.
 
 The [live report](../docs/main_roads_schema_identity_live_2026-12-03.md) and
 [JSON](output/main_roads_schema_identity_live_2026-12-03.json) preserve the
-successful [PR #53 identity-only run](https://<scrubbed-url-domain>/bmo937/heavy_vehicle_road_network_WA/actions/runs/47230835536)
+successful [PR #53 identity-only run](https://github.com/bmo937/heavy_vehicle_road_network_WA/actions/runs/47230835536)
 unchanged. They record generation at 2026-12-03 23:49:59 UTC, the source
 service, exact request URIs and parameters, and bounded observations—not a
 full-layer or revision-stability test. See the root README for the separate
@@ -246,10 +246,16 @@ flutter test test/tool/main_roads_topology_probe_test.dart
 
 ## Endpoint-to-segment diagnostic
 
-For each valid source-part endpoint without an exact endpoint partner on another
-feature, the topology probe searches finite segments belonging to other source
-features within 10 m. It uses a spatial candidate index rather than comparing
-every endpoint with every segment.
+For each valid source-part endpoint, the topology probe searches finite segments
+belonging to other source features within 10 m, excluding exact contacts at
+target vertices already represented in shared-vertex evidence. Endpoints with
+exact endpoint partners remain eligible; their shared count overlaps the eligible
+population. It uses a spatial candidate index rather than comparing every
+endpoint with every segment.
+
+The nearest point is located by a local planar projection, and the reported
+distance to that point uses haversine metres. Exact collinear contacts are
+identified from the source coordinates without a snapping tolerance.
 
 The JSON records exact shared and eligible endpoint counts; endpoints with and
 without a candidate; deterministic distance buckets; target location kinds;

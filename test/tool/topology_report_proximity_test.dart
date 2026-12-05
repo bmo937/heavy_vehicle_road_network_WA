@@ -64,14 +64,11 @@ void main() {
         analysis['endpointSegmentProximity'] as Map<String, dynamic>;
 
     expect(report, contains('Endpoint-to-segment proximity'));
-    expect(
-        report,
-        contains(
-            'Eligible endpoints without an exact different-feature endpoint partner'));
+    expect(report, contains('Eligible valid-part endpoints'));
     expect(
       report,
       contains(
-        '| Eligible endpoints without an exact different-feature endpoint partner | ${proximity['eligibleEndpointCount']} |',
+        '| Eligible valid-part endpoints | ${proximity['eligibleEndpointCount']} |',
       ),
     );
     expect(report, contains('Nearest finite-segment distance'));

@@ -27,21 +27,20 @@ MainRoadsEdgeProvenance provenance(
   String globalId, {
   int maxNetwork = 1,
   String? networkCategory,
-}) =>
-    MainRoadsEdgeProvenance(
-      globalId: globalId,
-      objectId: 1,
-      road: 'H$globalId',
-      roadName: 'Road $globalId',
-      routeNeId: 10,
-      startSlk: 0,
-      endSlk: 1,
-      startTrueDist: 0,
-      endTrueDist: 1,
-      networkType: 'Test',
-      networkCategory: networkCategory,
-      maxNetwork: maxNetwork,
-    );
+}) => MainRoadsEdgeProvenance(
+  globalId: globalId,
+  objectId: 1,
+  road: 'H$globalId',
+  roadName: 'Road $globalId',
+  routeNeId: 10,
+  startSlk: 0,
+  endSlk: 1,
+  startTrueDist: 0,
+  endTrueDist: 1,
+  networkType: 'Test',
+  networkCategory: networkCategory,
+  maxNetwork: maxNetwork,
+);
 
 /// Builds small graphs of directed edges carrying detailed source geometry.
 class GraphFixture {
@@ -49,10 +48,10 @@ class GraphFixture {
   final List<RoadEdge> _edges = [];
 
   RoadNode node(String id, SourceCoordinate at) => _nodes[id] = RoadNode(
-        id: id,
-        latitude: at.latitude,
-        longitude: at.longitude,
-      );
+    id: id,
+    latitude: at.latitude,
+    longitude: at.longitude,
+  );
 
   /// Adds edge [id] from [from] to [to] through [via]; when [twoWay], also
   /// adds the reverse edge `$id~r`. Returns the forward edge.
@@ -97,10 +96,9 @@ class GraphFixture {
   }
 
   RoadGraph build({bool reverseInsertion = false}) => RoadGraph(
-        nodes:
-            reverseInsertion ? _nodes.values.toList().reversed : _nodes.values,
-        edges: reverseInsertion ? _edges.reversed : _edges,
-      );
+    nodes: reverseInsertion ? _nodes.values.toList().reversed : _nodes.values,
+    edges: reverseInsertion ? _edges.reversed : _edges,
+  );
 }
 
 /// A -- B -- C along a line, two-way, 0.01 degrees (~945 m) per road.

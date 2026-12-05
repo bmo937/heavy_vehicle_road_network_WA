@@ -16,12 +16,11 @@ class MainRoadsGraphProvenance implements RoadGraphProvenance {
 
   factory MainRoadsGraphProvenance.fromResult(
     MainRoadsRoadGraphResult result,
-  ) =>
-      MainRoadsGraphProvenance(
-        sourceContract: result.sourceContract,
-        pageCount: result.pageCount,
-        sourceFeatureCount: result.sourceFeatureCount,
-      );
+  ) => MainRoadsGraphProvenance(
+    sourceContract: result.sourceContract,
+    pageCount: result.pageCount,
+    sourceFeatureCount: result.sourceFeatureCount,
+  );
 
   final MainRoadsNetworkSourceContract sourceContract;
   final int pageCount;
@@ -32,7 +31,7 @@ extension MainRoadsRoadGraphRouting on MainRoadsRoadGraphResult {
   /// Builds a reusable routing engine for this graph, retaining its source
   /// contract as provenance.
   RoutingEngine createRoutingEngine() => RoutingEngine(
-        graph,
-        provenance: MainRoadsGraphProvenance.fromResult(this),
-      );
+    graph,
+    provenance: MainRoadsGraphProvenance.fromResult(this),
+  );
 }

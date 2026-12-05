@@ -19,9 +19,11 @@ String enrichTopologyReportWithEndpointSegmentProximity(
     ..writeln('## I.1 Endpoint-to-segment proximity')
     ..writeln()
     ..writeln(
-      'For endpoints without an exact different-feature endpoint partner, '
-      'this diagnostic searches for the nearest finite segment belonging to '
-      'another source feature within ${proximity['searchRadiusMetres']} m.',
+      'For each valid-part endpoint, this diagnostic searches for the nearest '
+      'finite segment belonging to another source feature within '
+      '${proximity['searchRadiusMetres']} m, excluding exact contacts at '
+      'target vertices already represented in shared-vertex evidence. '
+      'The shared endpoint count overlaps the eligible population.',
     )
     ..writeln()
     ..writeln('| Measure | Count |')
@@ -31,8 +33,7 @@ String enrichTopologyReportWithEndpointSegmentProximity(
       '${proximity['exactSharedEndpointCount']} |',
     )
     ..writeln(
-      '| Eligible endpoints without an exact different-feature endpoint '
-      'partner | ${proximity['eligibleEndpointCount']} |',
+      '| Eligible valid-part endpoints | ${proximity['eligibleEndpointCount']} |',
     )
     ..writeln(
       '| Endpoints with a foreign-segment candidate within radius | '

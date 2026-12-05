@@ -48,8 +48,8 @@ class RouteResult {
     required this.distanceMetres,
     required this.cost,
     required this.diagnostics,
-  })  : legs = List.unmodifiable(legs),
-        geometry = List.unmodifiable(geometry);
+  }) : legs = List.unmodifiable(legs),
+       geometry = List.unmodifiable(geometry);
 
   final RouteRequest request;
 

@@ -18,20 +18,19 @@ class _Adapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async =>
-      handler(options);
+  ) async => handler(options);
 
   @override
   void close({bool force = false}) {}
 }
 
 ResponseBody _json(Object value) => ResponseBody.fromString(
-      jsonEncode(value),
-      200,
-      headers: {
-        Headers.contentTypeHeader: ['application/json'],
-      },
-    );
+  jsonEncode(value),
+  200,
+  headers: {
+    Headers.contentTypeHeader: ['application/json'],
+  },
+);
 
 Map<String, dynamic> _feature(
   String globalId,
@@ -39,25 +38,24 @@ Map<String, dynamic> _feature(
   List<List<double>> coordinates, {
   int maxNetwork = 1,
   String category = 'Network 1',
-}) =>
-    {
-      'type': 'Feature',
-      'properties': {
-        'GlobalID': globalId,
-        'OBJECTID': objectId,
-        'ROAD': 'H001',
-        'ROAD_NAME': 'Test Road',
-        'ROUTE_NE_ID': 123,
-        'START_SLK': 0.0,
-        'END_SLK': 1.0,
-        'START_TRUE_DIST': 0.0,
-        'END_TRUE_DIST': 1.0,
-        'NETWORK_TYPE': 'State Road',
-        'NETWORK_CATEGORY': category,
-        'MAX_NETWORK': maxNetwork,
-      },
-      'geometry': {'type': 'LineString', 'coordinates': coordinates},
-    };
+}) => {
+  'type': 'Feature',
+  'properties': {
+    'GlobalID': globalId,
+    'OBJECTID': objectId,
+    'ROAD': 'H001',
+    'ROAD_NAME': 'Test Road',
+    'ROUTE_NE_ID': 123,
+    'START_SLK': 0.0,
+    'END_SLK': 1.0,
+    'START_TRUE_DIST': 0.0,
+    'END_TRUE_DIST': 1.0,
+    'NETWORK_TYPE': 'State Road',
+    'NETWORK_CATEGORY': category,
+    'MAX_NETWORK': maxNetwork,
+  },
+  'geometry': {'type': 'LineString', 'coordinates': coordinates},
+};
 
 final _a = [
   [115.0, -32.0],
@@ -186,8 +184,9 @@ void main() {
     });
 
     test('result collections are immutable', () async {
-      final loaded =
-          await _graphLoader(features: [_feature('g1', 1, _a)]).loader.load();
+      final loaded = await _graphLoader(features: [_feature('g1', 1, _a)])
+          .loader
+          .load();
       expect(() => loaded.segments.clear(), throwsUnsupportedError);
       final result = compileLoadResult(loaded);
       final nodeId = result.graph.nodes.first.id;

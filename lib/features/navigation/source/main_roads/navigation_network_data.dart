@@ -17,10 +17,10 @@ class NavigationNetworkKey {
     required this.requestedOutputWkid,
     required String? datumTransformation,
     required Iterable<int> acceptedSourceWkids,
-  })  : datumTransformation = _normalise(datumTransformation),
-        acceptedSourceWkids = List.unmodifiable(
-          acceptedSourceWkids.toSet().toList()..sort(),
-        );
+  }) : datumTransformation = _normalise(datumTransformation),
+       acceptedSourceWkids = List.unmodifiable(
+         acceptedSourceWkids.toSet().toList()..sort(),
+       );
 
   final String serviceUrl;
   final TandemDriveNetwork network;
@@ -108,10 +108,10 @@ class NavigationNetworkData {
 
   /// The contract of every retrieved layer, roads first.
   List<MainRoadsNetworkSourceContract> get sourceContracts => [
-        roads.sourceContract,
-        bridges.sourceContract,
-        intersections.sourceContract,
-        withConditions.sourceContract,
-        withoutConditions.sourceContract,
-      ];
+    roads.sourceContract,
+    bridges.sourceContract,
+    intersections.sourceContract,
+    withConditions.sourceContract,
+    withoutConditions.sourceContract,
+  ];
 }
