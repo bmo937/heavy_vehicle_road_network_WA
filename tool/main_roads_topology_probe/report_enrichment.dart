@@ -19,41 +19,81 @@ String enrichTopologyReportWithEndpointSegmentProximity(
     ..writeln('## I.1 Endpoint-to-segment proximity')
     ..writeln()
     ..writeln(
-        'For endpoints without an exact different-feature endpoint partner, this diagnostic searches for the nearest finite segment belonging to another source feature within ${proximity['searchRadiusMetres']} m. Candidates are diagnostic only: no coordinate was snapped, no feature was split and no junction was created.')
+      'For endpoints without an exact different-feature endpoint partner, '
+      'this diagnostic searches for the nearest finite segment belonging to '
+      'another source feature within ${proximity['searchRadiusMetres']} m.',
+    )
     ..writeln()
     ..writeln('| Measure | Count |')
     ..writeln('|---|---:|')
     ..writeln(
-        '| Eligible endpoints without an exact different-feature endpoint partner | ${proximity['eligibleEndpointCount']} |')
+      '| Already represented exact shared endpoint contacts | '
+      '${proximity['exactSharedEndpointCount']} |',
+    )
     ..writeln(
-        '| Endpoints with a foreign-segment candidate within radius | ${proximity['endpointsWithCandidateWithinRadius']} |')
+      '| Eligible endpoints without an exact different-feature endpoint '
+      'partner | ${proximity['eligibleEndpointCount']} |',
+    )
     ..writeln(
-        '| Endpoints without a foreign-segment candidate within radius | ${proximity['endpointsWithoutCandidateWithinRadius']} |')
+      '| Endpoints with a foreign-segment candidate within radius | '
+      '${proximity['endpointsWithCandidateWithinRadius']} |',
+    )
+    ..writeln(
+      '| Endpoints without a foreign-segment candidate within radius | '
+      '${proximity['endpointsWithoutCandidateWithinRadius']} |',
+    )
+    ..writeln('| Indexed finite segments | ${proximity['indexedSegmentCount']} |')
+    ..writeln(
+      '| Oversized fallback segments | ${proximity['oversizedSegmentCount']} |',
+    )
+    ..writeln('| Candidate segment references | '
+        '${proximity['candidateSegmentCount']} |')
+    ..writeln('| Cross-feature segment comparisons | '
+        '${proximity['segmentComparisonCount']} |')
+    ..writeln('| Skipped zero-length segments | '
+        '${proximity['zeroLengthSegmentCount']} |')
+    ..writeln('| Skipped malformed parts | '
+        '${proximity['malformedPartCount']} |')
     ..writeln()
     ..writeln('Nearest finite-segment distance: ${_inlineMap(segmentBuckets)}')
     ..writeln()
     ..writeln(
-        'Nearest segment-interior distance: ${_inlineMap(interiorBuckets)}')
+      'Nearest segment-interior distance: ${_inlineMap(interiorBuckets)}',
+    )
     ..writeln()
     ..writeln('Nearest target location: ${_inlineMap(locations)}')
     ..writeln()
     ..writeln('By ROAD / ROUTE_NE_ID relation: ${_inlineMap(roadRelation)}')
     ..writeln()
     ..writeln(
-        'Detail records: ${details.length}${proximity['detailsTruncated'] == true ? ' (TRUNCATED)' : ''} in the JSON.')
+      'Detail records: ${details.length}'
+      '${proximity['detailsTruncated'] == true ? ' (TRUNCATED)' : ''} '
+      'in the JSON.',
+    )
+    ..writeln()
+    ..writeln(
+      '**Decision boundary:** proximity is diagnostic geometry evidence only. '
+      'It is not proof of connectivity, permission to snap, an at-grade '
+      'junction, network eligibility or restriction semantics. No coordinate '
+      'was snapped, no feature was split and no junction was created.',
+    )
     ..writeln();
 
   var enriched = report;
   const insertionPoint = '## J. Topology implications';
   if (enriched.contains(insertionPoint)) {
     enriched = enriched.replaceFirst(
-        insertionPoint, '${b.toString()}## J. Topology implications');
+      insertionPoint,
+      '${b.toString()}## J. Topology implications',
+    );
   } else {
     enriched = '$enriched\n${b.toString()}';
   }
 
-  enriched = enriched.replaceAll('endpoint-to-segment proximity (not measured)',
-      'endpoint-to-segment proximity (measured; see section I.1)');
+  enriched = enriched.replaceAll(
+    'endpoint-to-segment proximity (not measured)',
+    'endpoint-to-segment proximity (measured; see section I.1)',
+  );
   enriched = enriched.replaceAll(
     'near-collinear overlaps and endpoint-to-segment near-misses (no tolerance is applied)',
     'near-collinear overlaps; whether endpoint-to-segment near-misses represent true junctions (no tolerance is applied)',
