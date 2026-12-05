@@ -189,7 +189,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   double radiusMetres = 10,
   int detailLimit = 20000,
 }) {
-  if (!radiusMetres.isFinite || radiusMetres < 10) {
+  if (!radiusMetres.isFinite || radiusMetres != 10) {
     throw ArgumentError.value(radiusMetres, 'radiusMetres');
   }
   if (detailLimit < 0) {

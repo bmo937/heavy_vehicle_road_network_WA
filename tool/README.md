@@ -100,7 +100,7 @@ flutter test tool/graph_visualizer/visualizer_test.dart
 
 Read-only research tooling. Not imported by `lib/`; does not touch the production service URL.
 
-Source: `https://<scrubbed-url-domain>/arcgis/rest/services/OpenData/HVS_Networks_DataPortal/MapServer%60
+Source: `https://<scrubbed-url-domain>/arcgis/rest/services/OpenData/HVS_Networks_DataPortal/MapServer`
 (not the `HVS_Networks_2_DataPortal` service used by `lib/providers/network_data_service.dart`).
 
 Layers: 78; 29-32; 34-37; 74-77. Attribute-only (`returnGeometry=false`) paginated GET queries, sequential with a short delay.
