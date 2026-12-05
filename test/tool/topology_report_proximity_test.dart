@@ -65,10 +65,21 @@ void main() {
 
     expect(report, contains('Endpoint-to-segment proximity'));
     expect(report, contains('Eligible valid-part endpoints'));
-    expect(report, contains('Already represented exact endpoint contacts'));
+    expect(
+        report,
+        contains(
+            'Source endpoints with represented exact target-vertex contacts'));
     expect(
       proximity,
-      containsPair('representedExactEndpointContactCount', isA<int>()),
+      containsPair('representedExactTargetVertexContactCount', isA<int>()),
+    );
+    expect(proximity, isNot(contains('representedExactEndpointContactCount')));
+    expect(
+      report,
+      contains(
+        '| Source endpoints with represented exact target-vertex contacts | '
+        '${proximity['representedExactTargetVertexContactCount']} |',
+      ),
     );
     expect(
       report,

@@ -8,7 +8,7 @@ import 'geo.dart';
 class EndpointSegmentProximity {
   EndpointSegmentProximity({
     required this.eligibleEndpointCount,
-    required this.representedExactEndpointContactCount,
+    required this.representedExactTargetVertexContactCount,
     required this.withinRadiusCount,
     required this.withoutCandidateWithinRadius,
     required this.candidateSegmentCount,
@@ -31,7 +31,7 @@ class EndpointSegmentProximity {
   final List<Map<String, dynamic>> details;
   final bool detailsTruncated;
   final int eligibleEndpointCount;
-  final int representedExactEndpointContactCount;
+  final int representedExactTargetVertexContactCount;
   final int indexedSegmentCount;
   final int malformedPartCount;
   final Map<String, int> nearestInteriorDistanceBuckets;
@@ -46,8 +46,8 @@ class EndpointSegmentProximity {
 
   Map<String, dynamic> toJson() => {
         'eligibleEndpointCount': eligibleEndpointCount,
-        'representedExactEndpointContactCount':
-            representedExactEndpointContactCount,
+        'representedExactTargetVertexContactCount':
+            representedExactTargetVertexContactCount,
         'endpointsWithCandidateWithinRadius': withinRadiusCount,
         'endpointsWithoutCandidateWithinRadius': withoutCandidateWithinRadius,
         'candidateSegmentCount': candidateSegmentCount,
@@ -438,7 +438,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
 
   return EndpointSegmentProximity(
     eligibleEndpointCount: eligible,
-    representedExactEndpointContactCount: representedExactContacts,
+    representedExactTargetVertexContactCount: representedExactContacts,
     withinRadiusCount: within,
     withoutCandidateWithinRadius: eligible - within,
     candidateSegmentCount: candidateSegmentCount,

@@ -248,8 +248,10 @@ flutter test test/tool/main_roads_topology_probe_test.dart
 
 For each valid source-part endpoint, the topology probe searches finite segments
 belonging to other source features within 10 m, excluding exact contacts at
-target vertices already represented in shared-vertex evidence. Parts containing
-non-finite coordinates are skipped and counted as malformed. Endpoints with
+target vertices already represented in shared-vertex evidence. When invoked
+directly, the analyzer skips and counts parts with fewer than two vertices or
+non-finite coordinates as malformed. The live end-to-end probe instead fails
+closed during parsing of such parts, before the analyzer runs. Endpoints with
 exact foreign-feature vertex contacts remain eligible; the represented-contact
 count includes contacts with target endpoints or internal vertices and counts
 each source endpoint at most once. It uses a spatial candidate index rather than
@@ -259,11 +261,14 @@ The nearest point is located by a local planar projection, and the reported
 distance to that point uses haversine metres. Exact collinear contacts are
 identified from the source coordinates without a snapping tolerance.
 
-The JSON records eligible endpoints and source endpoints with a represented
-exact target-vertex contact; endpoints with and without a candidate;
+The JSON includes aggregate counts of eligible endpoints and source endpoints
+with a represented exact target-vertex contact
+(`representedExactTargetVertexContactCount`); endpoints with and without a candidate;
 deterministic distance buckets; target location kinds;
 ROAD / ROUTE_NE_ID relations; index, fallback, candidate and comparison counts;
-malformed-part and zero-length-segment counts; and bounded detail records with
+malformed-part and zero-length-segment counts. Represented exact contacts and
+endpoints without a retained candidate have aggregate counts only. Bounded
+detail records are emitted only for endpoints with a retained candidate, with
 source/target identity, projected coordinate, distance, bucket and target
 location evidence. Equal-distance candidates are selected deterministically by
 target `GlobalID`, part index and segment index. Detail truncation does not

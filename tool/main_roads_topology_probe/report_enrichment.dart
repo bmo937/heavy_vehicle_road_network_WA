@@ -23,14 +23,15 @@ String enrichTopologyReportWithEndpointSegmentProximity(
       'finite segment belonging to another source feature within '
       '${proximity['searchRadiusMetres']} m, excluding exact contacts at '
       'target vertices already represented in shared-vertex evidence. '
-      'The shared endpoint count overlaps the eligible population.',
+      'The represented target-vertex contact count counts source endpoints '
+      'and overlaps the eligible population.',
     )
     ..writeln()
     ..writeln('| Measure | Count |')
     ..writeln('|---|---:|')
     ..writeln(
-      '| Already represented exact endpoint contacts | '
-      '${proximity['representedExactEndpointContactCount']} |',
+      '| Source endpoints with represented exact target-vertex contacts | '
+      '${proximity['representedExactTargetVertexContactCount']} |',
     )
     ..writeln(
       '| Eligible valid-part endpoints | ${proximity['eligibleEndpointCount']} |',

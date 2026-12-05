@@ -243,7 +243,7 @@ void main() {
       ]),
     ]);
     expect(r.eligibleEndpointCount, 4);
-    expect(r.representedExactEndpointContactCount, 2);
+    expect(r.representedExactTargetVertexContactCount, 2);
     expect(r.withinRadiusCount, 0);
   });
 
@@ -271,7 +271,7 @@ void main() {
     final d = r.details.firstWhere(
       (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
     );
-    expect(r.representedExactEndpointContactCount, 2);
+    expect(r.representedExactTargetVertexContactCount, 2);
     expect(d['targetGlobalId'], 'interior');
     expect(d['distanceMetres'], 0);
     expect(d['distanceBucket'], '0 m');
@@ -300,7 +300,7 @@ void main() {
       isEmpty,
     );
     expect(r.withinRadiusCount, 0);
-    expect(r.representedExactEndpointContactCount, 1);
+    expect(r.representedExactTargetVertexContactCount, 1);
   });
 
   test('counts one represented contact per source endpoint', () {
@@ -321,7 +321,7 @@ void main() {
       ]),
     ]);
 
-    expect(r.representedExactEndpointContactCount, 2);
+    expect(r.representedExactTargetVertexContactCount, 2);
   });
 
   test('excludes same source feature', () {
