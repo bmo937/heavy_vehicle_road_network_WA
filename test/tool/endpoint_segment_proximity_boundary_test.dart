@@ -53,7 +53,7 @@ String _bucketAt(double metres) {
 void main() {
   test('locks exact distance-bucket boundaries', () {
     const epsilon = 0.000001;
-    const boundaries = <double, (String, String)>{
+    final boundaries = <double, (String, String)>{
       0.1: ('>0 to 0.1 m', '>0.1 to 0.5 m'),
       0.5: ('>0.1 to 0.5 m', '>0.5 to 1 m'),
       1: ('>0.5 to 1 m', '>1 to 2 m'),

@@ -55,7 +55,7 @@ void main() {
   });
 
   test('assigns configured distance buckets', () {
-    const cases = <double, String>{
+    final cases = <double, String>{
       0: '0 m',
       0.05: '>0 to 0.1 m',
       0.3: '>0.1 to 0.5 m',
