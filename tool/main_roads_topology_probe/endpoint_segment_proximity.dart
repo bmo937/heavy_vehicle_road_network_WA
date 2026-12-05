@@ -8,7 +8,7 @@ import 'geo.dart';
 class EndpointSegmentProximity {
   EndpointSegmentProximity({
     required this.eligibleEndpointCount,
-    required this.exactSharedEndpointCount,
+    required this.representedExactEndpointContactCount,
     required this.withinRadiusCount,
     required this.withoutCandidateWithinRadius,
     required this.candidateSegmentCount,
@@ -31,7 +31,7 @@ class EndpointSegmentProximity {
   final List<Map<String, dynamic>> details;
   final bool detailsTruncated;
   final int eligibleEndpointCount;
-  final int exactSharedEndpointCount;
+  final int representedExactEndpointContactCount;
   final int indexedSegmentCount;
   final int malformedPartCount;
   final Map<String, int> nearestInteriorDistanceBuckets;
@@ -46,7 +46,8 @@ class EndpointSegmentProximity {
 
   Map<String, dynamic> toJson() => {
         'eligibleEndpointCount': eligibleEndpointCount,
-        'exactSharedEndpointCount': exactSharedEndpointCount,
+        'representedExactEndpointContactCount':
+            representedExactEndpointContactCount,
         'endpointsWithCandidateWithinRadius': withinRadiusCount,
         'endpointsWithoutCandidateWithinRadius': withoutCandidateWithinRadius,
         'candidateSegmentCount': candidateSegmentCount,
@@ -241,7 +242,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   }
 
   final endpoints = <_Endpoint>[];
-  final endpointFeatures = <(double, double), Set<int>>{};
+  final vertexFeatures = <(double, double), Set<int>>{};
   final segments = <_Segment>[];
   var maxAbsLat = 0.0;
   var malformedPartCount = 0;
@@ -250,15 +251,18 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   for (var f = 0; f < features.length; f++) {
     for (var p = 0; p < features[f].parts.length; p++) {
       final part = features[f].parts[p];
-      if (part.length < 2) {
+      if (part.length < 2 ||
+          part.any((c) => !c.latitude.isFinite || !c.longitude.isFinite)) {
         malformedPartCount++;
         continue;
+      }
+      for (final c in part) {
+        (vertexFeatures[(c.longitude, c.latitude)] ??= <int>{}).add(f);
       }
       final ends = [part.first, part.last];
       for (var e = 0; e < ends.length; e++) {
         final c = ends[e];
         endpoints.add(_Endpoint(f, p, e == 0, c.latitude, c.longitude));
-        (endpointFeatures[(c.longitude, c.latitude)] ??= <int>{}).add(f);
         maxAbsLat = math.max(maxAbsLat, c.latitude.abs());
       }
       for (var i = 0; i + 1 < part.length; i++) {
@@ -340,15 +344,15 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
   final details = <Map<String, dynamic>>[];
   var truncated = false;
   var eligible = 0;
-  var exactShared = 0;
+  var representedExactContacts = 0;
   var within = 0;
   var candidateSegmentCount = 0;
   var segmentComparisonCount = 0;
 
   for (final e in endpoints) {
-    final exactFeatures = endpointFeatures[(e.lng, e.lat)]!;
+    final exactFeatures = vertexFeatures[(e.lng, e.lat)]!;
     if (exactFeatures.any((f) => f != e.feature)) {
-      exactShared++;
+      representedExactContacts++;
     }
     eligible++;
 
@@ -434,7 +438,7 @@ EndpointSegmentProximity analyzeEndpointSegmentProximity(
 
   return EndpointSegmentProximity(
     eligibleEndpointCount: eligible,
-    exactSharedEndpointCount: exactShared,
+    representedExactEndpointContactCount: representedExactContacts,
     withinRadiusCount: within,
     withoutCandidateWithinRadius: eligible - within,
     candidateSegmentCount: candidateSegmentCount,

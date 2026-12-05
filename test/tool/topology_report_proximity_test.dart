@@ -65,6 +65,11 @@ void main() {
 
     expect(report, contains('Endpoint-to-segment proximity'));
     expect(report, contains('Eligible valid-part endpoints'));
+    expect(report, contains('Already represented exact endpoint contacts'));
+    expect(
+      proximity,
+      containsPair('representedExactEndpointContactCount', isA<int>()),
+    );
     expect(
       report,
       contains(

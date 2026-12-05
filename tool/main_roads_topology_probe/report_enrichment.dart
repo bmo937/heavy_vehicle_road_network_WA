@@ -29,8 +29,8 @@ String enrichTopologyReportWithEndpointSegmentProximity(
     ..writeln('| Measure | Count |')
     ..writeln('|---|---:|')
     ..writeln(
-      '| Already represented exact shared endpoint contacts | '
-      '${proximity['exactSharedEndpointCount']} |',
+      '| Already represented exact endpoint contacts | '
+      '${proximity['representedExactEndpointContactCount']} |',
     )
     ..writeln(
       '| Eligible valid-part endpoints | ${proximity['eligibleEndpointCount']} |',

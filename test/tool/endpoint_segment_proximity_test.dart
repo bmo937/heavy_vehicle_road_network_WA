@@ -243,7 +243,7 @@ void main() {
       ]),
     ]);
     expect(r.eligibleEndpointCount, 4);
-    expect(r.exactSharedEndpointCount, 2);
+    expect(r.representedExactEndpointContactCount, 2);
     expect(r.withinRadiusCount, 0);
   });
 
@@ -271,7 +271,7 @@ void main() {
     final d = r.details.firstWhere(
       (x) => x['sourceGlobalId'] == 'source' && x['sourceEndpoint'] == 'start',
     );
-    expect(r.exactSharedEndpointCount, 2);
+    expect(r.representedExactEndpointContactCount, 2);
     expect(d['targetGlobalId'], 'interior');
     expect(d['distanceMetres'], 0);
     expect(d['distanceBucket'], '0 m');
@@ -300,6 +300,28 @@ void main() {
       isEmpty,
     );
     expect(r.withinRadiusCount, 0);
+    expect(r.representedExactEndpointContactCount, 1);
+  });
+
+  test('counts one represented contact per source endpoint', () {
+    final r = analyzeEndpointSegmentProximity([
+      feature('source', [
+        [
+          [0, 0],
+          [0, 0.001]
+        ]
+      ]),
+      feature('repeated-contact', [
+        [
+          [0, 0],
+          [-0.001, 0],
+          [0, 0],
+          [0.001, 0]
+        ]
+      ]),
+    ]);
+
+    expect(r.representedExactEndpointContactCount, 2);
   });
 
   test('excludes same source feature', () {
@@ -394,6 +416,34 @@ void main() {
     expect(r.malformedPartCount, 1);
     expect(r.zeroLengthSegmentCount, 1);
     expect(r.eligibleEndpointCount, greaterThan(0));
+  });
+
+  test('skips parts containing non-finite coordinates as malformed', () {
+    final r = analyzeEndpointSegmentProximity([
+      feature('nan', [
+        [
+          [0, 0],
+          [double.nan, 0],
+          [0, 0.001]
+        ],
+      ]),
+      feature('infinity', [
+        [
+          [0, 0],
+          [double.infinity, 0.001]
+        ],
+      ]),
+      feature('valid', [
+        [
+          [0, 0.00001],
+          [0, 0.001]
+        ],
+      ]),
+    ]);
+
+    expect(r.malformedPartCount, 2);
+    expect(r.eligibleEndpointCount, 2);
+    expect(r.indexedSegmentCount, 1);
   });
 
   test('retains aggregate counts when detail is truncated', () {
